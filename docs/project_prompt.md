@@ -42,13 +42,13 @@
 
 定位：
 
-企业级采购智能平台。
+个人采购智能平台。
 
 不是聊天机器人。
 
 而是：
 
-> 基于 LangGraph Multi Graph + MCP + RAG 的企业采购智能体平台。
+> 基于 LangGraph Multi Graph + MCP 的采购智能体平台。
 
 最终生成的文档应达到：
 
@@ -181,9 +181,8 @@ AI 可以依据文档直接生成代码。
 - LangChain
 - MCP
 - DeepSeek API（硅基流动 OpenAI Compatible API）
-- BGE-M3（Embedding）
-- BGE-Reranker-v2-M3
-- MinerU OCR
+- Qwen-VL（硅基流动，文件字段提取）
+- pdfplumber（数字 PDF 文本/表格提取）
 
 ---
 
@@ -191,8 +190,6 @@ AI 可以依据文档直接生成代码。
 
 - MySQL 8
 - Redis
-- Milvus
-- MinIO
 
 禁止新增任何未定义技术栈。
 
@@ -230,8 +227,6 @@ MCP
 
 MySQL
 Redis
-Milvus
-MinIO
 
 Main Graph：
 
@@ -532,49 +527,22 @@ API规范。
 phase-02/
 
 01_AUTH_MODULE.md
-
-02_USER_CENTER.md
-
-03_RBAC.md
-
-04_DASHBOARD.md
-
-05_SYSTEM_SETTING.md
 ```
 
 包括：
 
-登录
-
-注册
-
-JWT
+JWT 登录
 
 Refresh Token
 
-RBAC
+预置账号（数据库初始化脚本写入）
 
-用户中心
-
-Dashboard
-
-系统设置
-
-数据库：
-
-sys_user
-
-sys_role
-
-sys_permission
-
-login_log
-
-system_config
-
-完整 API。
-
-完整页面设计。
+不包含：
+- 注册
+- RBAC
+- 用户中心
+- Dashboard
+- 系统设置
 
 ---
 
@@ -595,11 +563,7 @@ phase-03/
 
 04_SUPPLIER_GRAPH.md
 
-05_CONTRACT_GRAPH.md
-
-06_THREE_WAY_MATCH_GRAPH.md
-
-07_PURCHASE_QA_GRAPH.md
+05_THREE_WAY_MATCH_GRAPH.md
 ```
 
 每个 Graph：
@@ -658,10 +622,6 @@ phase-04/
 05_BUDGET_MCP.md
 
 06_SUPPLIER_MCP.md
-
-07_KNOWLEDGE_MCP.md
-
-08_OCR_MCP.md
 ```
 
 每个 MCP：
@@ -694,53 +654,29 @@ Sequence Diagram
 
 # Phase 05
 
-## RAG Platform
+## 范围规划（跳过 RAG，确定文件解析方案）
 
 输出：
 
 ```text
 phase-05/
 
-01_RAG_ARCHITECTURE.md
+00_DATA_ASSESSMENT.md
 
-02_MINERU_PIPELINE.md
-
-03_CHUNK_STRATEGY.md
-
-04_EMBEDDING.md
-
-05_RERANKER.md
-
-06_VECTOR_DATABASE.md
+01_SCOPE_SIMPLIFICATION.md
 ```
 
-详细设计：
+内容：
 
-上传
+数据全景评估
 
-MinerU
+核心范围精简
 
-Markdown
+三单匹配文件解析：当前 pdfplumber + Qwen-VL，扩展 MinerU
 
-Chunk
+砍掉：RAG / OCR / Milvus / BGE-M3 / BGE-Reranker
 
-Embedding
-
-Milvus
-
-Retriever
-
-Hybrid Search
-
-MMR
-
-Reranker
-
-Prompt
-
-Metadata
-
-Collection
+保留：3 Graph + 5 MCP + JWT 登录 + MySQL + Redis
 
 ---
 
@@ -869,7 +805,9 @@ Review规范
 开发流程
 
 ---
-# phase-09：Project Implementation Roadmap（项目实施路线图）
+# Phase 09
+
+## Project Implementation Roadmap（项目实施路线图）
 
 明确每个阶段的开发顺序、里程碑、交付物、依赖关系以及验收标准。
 
@@ -913,7 +851,6 @@ Review规范
 - Graph 流程图
 - Sequence Diagram
 - 页面流程图
-- RAG Pipeline
 - MCP 调用图
 - 数据流图
 - 部署图

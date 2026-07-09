@@ -8,29 +8,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
-def test_milvus():
-    """测试 Milvus 向量数据库连接"""
-    from pymilvus import MilvusClient
-    from dotenv import load_dotenv
-    import os
-    load_dotenv()
-
-    try:
-        uri = os.getenv("MILVUS_URL")
-        db_name = os.getenv("MILVUS_DB_NAME")
-        logger.info(f"正在连接 Milvus: {uri}, db={db_name}")
-
-        client = MilvusClient(uri=uri, db_name=db_name)
-
-        # 尝试列出 collections 以验证连接
-        collections = client.list_collections()
-        logger.info(f"✅ Milvus 连接成功！Collections: {collections}")
-        return True
-    except Exception as e:
-        logger.error(f"❌ Milvus 连接失败: {e}")
-        return False
-
-
 def test_minio():
     """测试 MinIO 对象存储连接"""
     from minio import Minio
@@ -54,42 +31,6 @@ def test_minio():
         return True
     except Exception as e:
         logger.error(f"❌ MinIO 连接失败: {e}")
-        return False
-
-
-def test_mongodb():
-    """测试 MongoDB 连接"""
-    from pymongo import MongoClient
-    from dotenv import load_dotenv
-    import os
-    load_dotenv()
-
-    try:
-        host = os.getenv("MONGO_HOST")
-        port = int(os.getenv("MONGO_PORT", "27017"))
-        user = os.getenv("MONGO_USER")
-        password = os.getenv("MONGO_PASSWORD")
-        auth_source = os.getenv("MONGO_AUTH_SOURCE", "admin")
-        db_name = os.getenv("MONGO_DB_NAME")
-        logger.info(f"正在连接 MongoDB: {host}:{port}, db={db_name}")
-
-        client = MongoClient(
-            host=host,
-            port=port,
-            username=user,
-            password=password,
-            authSource=auth_source,
-            serverSelectionTimeoutMS=5000,
-        )
-
-        # ping 来验证连接
-        client.admin.command("ping")
-        db = client[db_name]
-        collections = db.list_collection_names()
-        logger.info(f"✅ MongoDB 连接成功！Collections: {collections}")
-        return True
-    except Exception as e:
-        logger.error(f"❌ MongoDB 连接失败: {e}")
         return False
 
 
@@ -200,32 +141,6 @@ def test_openai():
         return False
 
 
-def test_embedding():
-    """测试本地 BGE Embedding 模型"""
-    from dotenv import load_dotenv
-    import os
-    load_dotenv()
-
-    model_path = os.getenv("BGE_M3_PATH")
-    device = os.getenv("BGE_DEVICE", "cpu")
-
-    try:
-        from sentence_transformers import SentenceTransformer
-        logger.info(f"正在加载 BGE-M3 模型: {model_path}, device={device}")
-
-        model = SentenceTransformer(model_path, device=device)
-        embeddings = model.encode(["测试文本"], normalize_embeddings=True)
-        dim = len(embeddings[0])
-        logger.info(f"✅ Embedding 模型加载成功！向量维度: {dim}")
-        return True
-    except ImportError:
-        logger.info("⚠️ 跳过 Embedding 测试 (未安装 sentence-transformers)")
-        return None
-    except Exception as e:
-        logger.error(f"❌ Embedding 模型加载失败: {e}")
-        return False
-
-
 def main():
     logger.info("=" * 60)
     logger.info("开始测试所有外部服务连接...")
@@ -233,17 +148,15 @@ def main():
 
     results = {}
 
-    results["Milvus"] = test_milvus()
+    # 存储
     results["MinIO"] = test_minio()
-    results["MongoDB"] = test_mongodb()
 
     # 数据库
     results["MySQL"] = test_mysql()
     results["Redis"] = test_redis()
 
-    # AI 相关
+    # AI
     results["OpenAI API"] = test_openai()
-    results["BGE Embedding"] = test_embedding()
 
     # 汇总
     print("\n" + "=" * 60)

@@ -2,27 +2,21 @@ import logging
 import threading
 from typing import Optional
 
-logger = logging.getLogger(__name__)
-
-from minio import Minio
-from pymilvus import MilvusClient
 from dotenv import load_dotenv
+from minio import Minio
+
 from utils.client_base import BaseClientManager
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
 
 class StorageClients(BaseClientManager):
-    """存储类客户端：MinIO、Milvus"""
+    """存储类客户端：MinIO"""
 
     _minio_client: Optional[Minio] = None
     _minio_lock = threading.Lock()
-
-    _milvus_client: Optional[MilvusClient] = None
-    _milvus_lock = threading.Lock()
-
-    _mongo_db: Optional[Database] = None
-    _mongo_lock = threading.Lock()
 
     # ── MinIO ──
 
@@ -54,32 +48,3 @@ class StorageClients(BaseClientManager):
         except Exception as e:
             logger.error(f"MinIO 客户端创建失败: {e}")
             raise ConnectionError(f"MinIO 连接失败: {e}") from e
-
-    # ── Milvus ──
-    @classmethod
-    def get_milvus_client(cls) -> MilvusClient:
-        return cls._get_or_create("_milvus_client", cls._milvus_lock, cls._create_milvus_client)
-
-    @classmethod
-    def _create_milvus_client(cls) -> MilvusClient:
-        try:
-
-            milvus_uri = cls._require_env('MILVUS_URL')
-            db_name = cls._require_env('MILVUS_DB_NAME')
-
-            milvus_client = MilvusClient(
-                uri=milvus_uri,
-                db_name=db_name
-            )
-
-            return milvus_client
-
-        except EnvironmentError:
-            raise
-        except Exception as e:
-            logger.error(f"Milvus 客户端创建失败: {e}")
-            raise ConnectionError(f"Milvus 连接失败: {e}") from e
-
-
-if __name__ == '__main__':
-    print(StorageClients.get_milvus_client())
