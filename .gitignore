@@ -1,4 +1,4 @@
-#itignore", "content": "# Python
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -30,6 +30,9 @@ env/
 # IDE - JetBrains (PyCharm, etc.)
 .idea/
 
+# WorkBuddy
+.workbuddy/
+
 # OS files
 .DS_Store
 Thumbs.db
@@ -44,3 +47,4 @@ Thumbs.db
 
 # Documentation build
 docs/_build/
+
