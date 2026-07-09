@@ -44,3 +44,6 @@ Thumbs.db
 
 # Documentation build
 docs/_build/
+
+.claude/
+.workbuddy/
