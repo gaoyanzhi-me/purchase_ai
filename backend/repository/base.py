@@ -1,6 +1,6 @@
 # backend/repository/base.py
 
-from typing import TypeVar, Generic, Optional, Sequence, Any
+from typing import TypeVar, Generic, Optional, Sequence
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase

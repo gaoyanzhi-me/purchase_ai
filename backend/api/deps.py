@@ -1,7 +1,7 @@
 # backend/api/deps.py
 
 from typing import AsyncGenerator
-from fastapi import Depends, Header, HTTPException
+from fastapi import Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.database import AsyncSessionLocal

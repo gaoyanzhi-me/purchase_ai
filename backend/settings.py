@@ -1,6 +1,7 @@
 # backend/settings.py
 
 from pydantic_settings import BaseSettings
+from typing import List
 
 
 class Settings(BaseSettings):
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
     app_log_level: str = "INFO"
     app_host: str = "0.0.0.0"
     app_port: int = 8000
+
+    # CORS
+    allowed_origins: List[str] = []
 
     # OpenAI / DeepSeek
     openai_api_key: str = ""
@@ -33,7 +37,7 @@ class Settings(BaseSettings):
     redis_db: int = 0
 
     # JWT
-    jwt_secret_key: str = "change_me_in_production"
+    jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 120
     jwt_refresh_token_expire_days: int = 7

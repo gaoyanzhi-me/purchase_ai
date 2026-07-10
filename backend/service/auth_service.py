@@ -10,7 +10,6 @@ from backend.repository.login_log_repo import LoginLogRepo
 from backend.model.user import User
 from backend.model.login_log import LoginLog
 from backend.core.security import (
-    hash_password,
     verify_password,
     create_access_token,
     create_refresh_token,

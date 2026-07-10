@@ -1,6 +1,6 @@
 # backend/dto/common.py
 
-from typing import Generic, TypeVar, Optional, List
+from typing import Generic, TypeVar, List
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")

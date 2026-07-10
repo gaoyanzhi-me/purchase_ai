@@ -1,6 +1,5 @@
 # backend/mcp/base.py
 
-from functools import wraps
 from typing import Dict, Any, Optional
 from loguru import logger
 
@@ -22,15 +21,25 @@ class BaseMCPTool:
         return f"{self.server_name}.{self.tool_name}"
 
     description: str = ""
-    input_schema: Dict[str, Any] = {}
-    output_schema: Dict[str, Any] = {}
+    input_schema: Dict[str, Any]
+    output_schema: Dict[str, Any]
     timeout: int = 30
     max_retries: int = 3
     retry_backoff_base: float = 1.0
     retry_backoff_multiplier: float = 2.0
     cache_ttl: int = 0
-    required_permissions: list[str] = []
+    required_permissions: list[str]
     rate_limit: int = 0
+
+    def __init__(self) -> None:
+        """初始化，为可变类型提供实例级默认值（仅在子类未覆盖时）"""
+        cls = type(self)
+        if "input_schema" not in cls.__dict__:
+            self.input_schema = {}
+        if "output_schema" not in cls.__dict__:
+            self.output_schema = {}
+        if "required_permissions" not in cls.__dict__:
+            self.required_permissions = []
 
     async def execute(self, params: Dict[str, Any], db=None) -> Dict[str, Any]:
         """执行 Tool 逻辑（子类必须实现）"""
