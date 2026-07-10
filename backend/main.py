@@ -18,6 +18,9 @@ from backend.settings import settings
 
 # 导入所有模型确保注册（Phase 01 验收标准：启动时自动建表）
 import backend.model.user  # noqa: F401
+import backend.model.role  # noqa: F401
+import backend.model.permission  # noqa: F401
+import backend.model.system_config  # noqa: F401
 import backend.model.login_log  # noqa: F401
 import backend.model.conversation_memory  # noqa: F401
 import backend.model.purchase_order  # noqa: F401
@@ -25,7 +28,6 @@ import backend.model.contract  # noqa: F401
 import backend.model.invoice  # noqa: F401
 import backend.model.supplier  # noqa: F401
 import backend.model.inventory  # noqa: F401
-import backend.model.budget  # noqa: F401
 import backend.model.budget  # noqa: F401
 import backend.model.match_batch  # noqa: F401
 import backend.model.session  # noqa: F401
