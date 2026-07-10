@@ -1,7 +1,7 @@
 # backend/dto/auth.py
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 
 from pydantic import BaseModel, Field
 
@@ -46,5 +46,7 @@ class UserInfoResponse(BaseModel):
     phone: Optional[str] = Field(default=None, description="手机号")
     avatar: Optional[str] = Field(default=None, description="头像 URL")
     is_active: bool = Field(description="是否启用")
+    roles: List[str] = Field(default_factory=list, description="角色编码列表")
+    permissions: List[str] = Field(default_factory=list, description="权限编码列表")
     last_login_at: Optional[datetime] = Field(default=None, description="最后登录时间")
     created_at: datetime = Field(description="注册时间")

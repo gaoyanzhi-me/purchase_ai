@@ -32,6 +32,8 @@ export interface UserInfo {
   phone: string | null
   avatar: string | null
   is_active: boolean
+  roles: string[]
+  permissions: string[]
   last_login_at: string | null
   created_at: string
 }

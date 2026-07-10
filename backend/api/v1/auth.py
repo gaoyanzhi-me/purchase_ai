@@ -1,6 +1,6 @@
 # backend/api/v1/auth.py
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,8 +52,19 @@ async def refresh_token(
 
 
 @router.post("/logout", response_model=ApiResponse)
-async def logout(current_user: dict = Depends(get_current_user)):
-    """用户登出"""
+async def logout(
+    authorization: str = Header(..., description="Bearer Token"),
+    current_user: dict = Depends(get_current_user),
+):
+    """用户登出 — 从 Redis 撤销 Token"""
+    token = authorization[7:] if authorization.startswith("Bearer ") else ""
+    from backend.service.auth_redis_service import auth_redis
+    from backend.core.security import extract_jti
+
+    jti = extract_jti(token)
+    if jti:
+        await auth_redis.delete_token(jti)
+
     logger.info(f"用户登出 user_id={current_user.get('user_id')}")
     return success_response(message="登出成功")
 
@@ -63,10 +74,13 @@ async def get_me(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    """获取当前用户信息"""
+    """获取当前用户信息（含角色权限）"""
     try:
         service = AuthService(db)
         result = await service.get_current_user_info(current_user["user_id"])
+        # 注入角色权限到响应
+        result.roles = current_user.get("roles", [])
+        result.permissions = current_user.get("permissions", [])
         return success_response(data=result)
     except AuthException as e:
         return error_response(code=e.error_code, message=e.message)

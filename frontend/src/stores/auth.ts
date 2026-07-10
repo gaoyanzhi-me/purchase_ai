@@ -8,6 +8,8 @@ export interface UserInfo {
   username: string
   email: string
   avatar: string | null
+  roles?: string[]
+  permissions?: string[]
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -66,12 +68,14 @@ export const useAuthStore = defineStore('auth', () => {
     isLoadingUser.value = true
     try {
       const userInfo = await getMeApi()
-      setUser({
-        user_id: userInfo.user_id,
-        username: userInfo.username,
-        email: userInfo.email,
-        avatar: userInfo.avatar,
-      })
+    setUser({
+      user_id: userInfo.user_id,
+      username: userInfo.username,
+      email: userInfo.email,
+      avatar: userInfo.avatar,
+      roles: userInfo.roles || [],
+      permissions: userInfo.permissions || [],
+    })
       return user.value
     } catch {
       clearAuth()

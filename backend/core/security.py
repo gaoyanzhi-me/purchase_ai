@@ -1,5 +1,6 @@
 # backend/core/security.py
 
+import uuid
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -21,32 +22,51 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def create_access_token(user_id: int, username: str, tenant_id: str = "default") -> str:
-    """创建 Access Token（有效期 2 小时）"""
+def _create_jti() -> str:
+    """生成唯一的 JWT ID（UUID4）"""
+    return uuid.uuid4().hex
+
+
+def create_access_token(user_id: int, username: str, tenant_id: str = "default") -> tuple[str, str]:
+    """创建 Access Token（有效期 2 小时）
+
+    Returns:
+        (token, jti) — jti 用于 Redis key 绑定
+    """
     now = datetime.now()
+    jti = _create_jti()
     payload = {
         "user_id": user_id,
         "username": username,
         "tenant_id": tenant_id,
+        "jti": jti,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_access_token_expire_minutes),
         "type": "access",
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return token, jti
 
 
-def create_refresh_token(user_id: int, username: str, tenant_id: str = "default") -> str:
-    """创建 Refresh Token（有效期 7 天）"""
+def create_refresh_token(user_id: int, username: str, tenant_id: str = "default") -> tuple[str, str]:
+    """创建 Refresh Token（有效期 7 天）
+
+    Returns:
+        (token, jti)
+    """
     now = datetime.now()
+    jti = _create_jti()
     payload = {
         "user_id": user_id,
         "username": username,
         "tenant_id": tenant_id,
+        "jti": jti,
         "iat": now,
         "exp": now + timedelta(days=settings.jwt_refresh_token_expire_days),
         "type": "refresh",
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return token, jti
 
 
 def decode_access_token(token: str) -> Optional[dict]:
@@ -79,5 +99,18 @@ def decode_refresh_token(token: str) -> Optional[dict]:
         return payload
     except ExpiredSignatureError:
         return None
+    except JWTError:
+        return None
+
+
+def extract_jti(token: str) -> Optional[str]:
+    """从 Token 中提取 jti（不做过期校验，用于 Redis 查询）"""
+    try:
+        payload = jwt.decode(
+            token, settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"verify_exp": False},
+        )
+        return payload.get("jti")
     except JWTError:
         return None
