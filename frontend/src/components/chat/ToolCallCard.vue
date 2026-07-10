@@ -70,8 +70,8 @@ function formatJson(obj: Record<string, unknown>): string {
   font-size: 13px;
 
   &.status-running {
-    border-color: #93c5fd;
-    background: #eff6ff;
+    border-color: #CFD7D8;
+    background: #E7EBEB;
   }
 
   &.status-error {
@@ -103,7 +103,7 @@ function formatJson(obj: Record<string, unknown>): string {
 .tool-icon {
   font-size: 16px;
 
-  &.icon-running { color: #3b82f6; }
+  &.icon-running { color: #0F3B3E; }
   &.icon-completed { color: #10b981; }
   &.icon-error { color: #ef4444; }
 }

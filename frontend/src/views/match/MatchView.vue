@@ -3,7 +3,7 @@
     <div class="page-header">
       <div class="header-content">
         <h2>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#006064" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0F3B3E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
             <line x1="16" y1="13" x2="8" y2="13"/>
@@ -344,8 +344,8 @@ function dimensionLabel(dim: string): string {
 }
 
 function scoreColor(score: number): string {
-  if (score >= 90) return '#10b981'
-  if (score >= 70) return '#f59e0b'
+  if (score >= 90) return '#F97316'
+  if (score >= 70) return '#EA580C'
   return '#ef4444'
 }
 
@@ -373,7 +373,7 @@ onMounted(() => {
     h2 {
       font-size: 20px;
       font-weight: 700;
-      color: #0a1628;
+      color: #0F3B3E;
       margin: 0 0 6px;
     }
 
@@ -398,7 +398,7 @@ onMounted(() => {
 .card-title {
   font-size: 16px;
   font-weight: 600;
-  color: #0a1628;
+  color: #0F3B3E;
 }
 
 .upload-grid {
@@ -427,7 +427,7 @@ onMounted(() => {
     transition: border-color 0.2s;
 
     &:hover {
-      border-color: #014db2;
+      border-color: #0F3B3E;
     }
   }
 }
@@ -470,7 +470,7 @@ onMounted(() => {
 .score-value {
   font-size: 28px;
   font-weight: 700;
-  color: #0a1628;
+  color: #0F3B3E;
 }
 
 .score-details {
@@ -494,7 +494,7 @@ onMounted(() => {
 .detail-value {
   font-size: 14px;
   font-weight: 500;
-  color: #0a1628;
+  color: #0F3B3E;
 }
 
 .actions-section {
@@ -531,7 +531,7 @@ onMounted(() => {
   h4 {
     margin: 16px 0 10px;
     font-size: 15px;
-    color: #0a1628;
+    color: #0F3B3E;
   }
 }
 

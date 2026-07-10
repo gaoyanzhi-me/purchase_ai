@@ -67,7 +67,7 @@ const authStore = useAuthStore()
 
 const userAvatarUrl = computed(() => {
   const name = encodeURIComponent(authStore.user?.username || '用户')
-  return `https://ui-avatars.com/api/?name=${name}&background=26C6DA&color=fff&size=36&bold=true`
+  return `https://ui-avatars.com/api/?name=${name}&background=0F3B3E&color=fff&size=36&bold=true`
 })
 
 defineEmits<{
@@ -110,15 +110,15 @@ const formatTime = computed(() => {
     border-radius: 50%;
     overflow: hidden;
     flex-shrink: 0;
-    border: 2px solid #26c6da;
+    border: 2px solid #0F3B3E;
   }
 
   .avatar-assistant {
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #e0f7fa, #b2ebf2);
-    color: #26c6da;
+    background: linear-gradient(135deg, #E7EBEB, #CFD7D8);
+    color: #0F3B3E;
     font-size: 14px;
     font-weight: 700;
     display: flex;
@@ -164,14 +164,14 @@ const formatTime = computed(() => {
   position: relative;
 
   &.bubble-user {
-    background: #014db2;
+    background: #0F3B3E;
     color: #fff;
     border-bottom-right-radius: 6px;
 
     :deep(.markdown-renderer) {
       color: #fff;
       h1, h2, h3, h4, h5, h6, strong { color: #fff; }
-      a { color: #93c5fd; }
+      a { color: #FB923C; }
       code { background: rgba(255,255,255,0.15); color: #fff; }
       blockquote {
         background: rgba(255,255,255,0.1);
@@ -185,7 +185,7 @@ const formatTime = computed(() => {
     background: #fff;
     border: 1px solid #e5e7eb;
     border-bottom-left-radius: 6px;
-    color: #0a1628;
+    color: #0F3B3E;
   }
 
   &.bubble-system {
@@ -224,7 +224,7 @@ const formatTime = computed(() => {
 .streaming-cursor {
   display: inline;
   animation: blink 1s infinite;
-  color: #014db2;
+  color: #0F3B3E;
   font-weight: 300;
 }
 

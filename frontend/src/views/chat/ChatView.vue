@@ -327,8 +327,8 @@ onUnmounted(() => {
   .empty-icon {
     width: 64px; height: 64px;
     border-radius: 16px;
-    background: linear-gradient(135deg, #eff6ff, #dbeafe);
-    color: #014db2;
+    background: linear-gradient(135deg, #E7EBEB, #CFD7D8);
+    color: #0F3B3E;
     display: flex; align-items: center; justify-content: center;
     margin-bottom: 4px;
   }
@@ -336,7 +336,7 @@ onUnmounted(() => {
   .empty-title {
     font-size: 20px;
     font-weight: 700;
-    color: #0a1628;
+    color: #0F3B3E;
   }
 
   .empty-desc {
@@ -366,9 +366,9 @@ onUnmounted(() => {
     color: #374151;
 
     &:hover {
-      border-color: #014db2;
-      background: #eff6ff;
-      color: #014db2;
+      border-color: #0F3B3E;
+      background: #E7EBEB;
+      color: #0F3B3E;
     }
   }
 }
@@ -376,8 +376,8 @@ onUnmounted(() => {
 .memory-context {
   margin-bottom: 20px;
   padding: 14px 16px;
-  background: #f0f7ff;
-  border: 1px solid #d0e3f7;
+  background: #E7EBEB;
+  border: 1px solid #CFD7D8;
   border-radius: 10px;
   max-width: 640px;
   align-self: center;
@@ -387,7 +387,7 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #014db2;
+    color: #0F3B3E;
     font-size: 12px;
     font-weight: 600;
     margin-bottom: 10px;
@@ -412,7 +412,7 @@ onUnmounted(() => {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #93c5fd;
+    background: #B7C7C8;
     margin-top: 7px;
     flex-shrink: 0;
   }

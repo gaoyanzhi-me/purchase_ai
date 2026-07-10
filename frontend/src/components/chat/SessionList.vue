@@ -152,10 +152,10 @@ onMounted(() => {
   }
 
   &.active {
-    background: #eff6ff;
+    background: #E7EBEB;
 
     .session-title {
-      color: #014db2;
+      color: #0F3B3E;
     }
   }
 }

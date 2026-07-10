@@ -3,7 +3,7 @@
     <div class="page-header">
       <div class="header-content">
         <h2>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#006064" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0F3B3E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
             <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
             <circle cx="9" cy="7" r="4"/>
             <path d="M23 21v-2a4 4 0 00-3-3.87"/>
@@ -243,19 +243,22 @@ function viewSupplierDetail(supplier: SupplierEvaluation) {
 }
 
 function rankScoreColor(score: number): string {
-  if (score >= 80) return '#10b981'
-  if (score >= 60) return '#f59e0b'
-  return '#ef4444'
+  // 供应商综合得分以警示橙突出；低于 60 转红预警
+  if (score >= 80) return '#F97316'
+  if (score >= 60) return '#EA580C'
+  return '#EF4444'
 }
 
 function progressColor(score: number, max: number): string {
+  // 维度评分以橙色系呈现，强化"供应商评估"视觉锚点
   const pct = (score / max) * 100
-  if (pct >= 80) return '#10b981'
-  if (pct >= 60) return '#f59e0b'
-  return '#ef4444'
+  if (pct >= 80) return '#F97316'
+  if (pct >= 60) return '#EA580C'
+  return '#EF4444'
 }
 
 function riskLevelType(level: string): string {
+  // 高风险映射橙色（warning），关键风险保持红色
   const map: Record<string, string> = { critical: 'danger', high: 'warning', medium: 'info', low: '' }
   return map[level] || 'info'
 }
@@ -272,7 +275,7 @@ function riskLevelType(level: string): string {
   margin-bottom: 20px;
 
   .header-content {
-    h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
+    h2 { font-size: 20px; font-weight: 700; color: #0F3B3E; margin: 0 0 6px; }
     p { font-size: 14px; color: #6b7280; margin: 0; }
   }
 }
@@ -294,7 +297,7 @@ function riskLevelType(level: string): string {
 .card-title {
   font-size: 16px;
   font-weight: 600;
-  color: #0a1628;
+  color: #0F3B3E;
 }
 
 .eval-result {
@@ -333,7 +336,7 @@ function riskLevelType(level: string): string {
 
     .dim-score {
       font-weight: 600;
-      color: #0a1628;
+      color: #0F3B3E;
     }
   }
 
@@ -346,10 +349,27 @@ function riskLevelType(level: string): string {
 
 .risk-section {
   margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #e5e7eb;
+  padding: 16px 16px 4px;
+  border-top: 2px solid #F97316;
+  background: #FFF8F1;
+  border-radius: 0 0 8px 8px;
 
-  h4 { margin: 0 0 12px; font-size: 15px; color: #0a1628; }
+  h4 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    color: #0F3B3E;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    &::before {
+      content: '';
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: #F97316;
+    }
+  }
 }
 
 .risk-item {
@@ -360,7 +380,8 @@ function riskLevelType(level: string): string {
   border: 1px solid #fecaca;
 
   &.low { background: #f0fdf4; border-color: #bbf7d0; }
-  &.medium { background: #fffbeb; border-color: #fde68a; }
+  &.medium { background: #FFF1E6; border-color: #FDBA74; }
+  &.high { background: #FFF1E6; border-color: #FDBA74; }
 
   .risk-header {
     display: flex;
@@ -376,11 +397,11 @@ function riskLevelType(level: string): string {
 .recommendation {
   margin-top: 20px;
   padding: 16px;
-  background: #eff6ff;
+  background: #E7EBEB;
   border-radius: 8px;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #CFD7D8;
 
-  h4 { margin: 0 0 8px; font-size: 15px; color: #014db2; }
+  h4 { margin: 0 0 8px; font-size: 15px; color: #0F3B3E; }
   p { margin: 0; font-size: 14px; color: #374151; }
 }
 
@@ -395,12 +416,12 @@ function riskLevelType(level: string): string {
   .empty-icon {
     width: 64px; height: 64px;
     border-radius: 50%;
-    background: #e0f7fa;
-    color: #26c6da;
+    background: #E7EBEB;
+    color: #0F3B3E;
     display: flex; align-items: center; justify-content: center;
   }
 
-  .empty-title { font-size: 18px; font-weight: 600; color: #0a1628; }
+  .empty-title { font-size: 18px; font-weight: 600; color: #0F3B3E; }
   .empty-desc { font-size: 14px; color: #6b7280; }
 }
 </style>

@@ -145,7 +145,7 @@ const currentPageTitle = computed(() => {
 
 const avatarUrl = computed(() => {
   const name = encodeURIComponent(authStore.user?.username || '用户')
-  return `https://ui-avatars.com/api/?name=${name}&background=26C6DA&color=fff&size=64&bold=true`
+  return `https://ui-avatars.com/api/?name=${name}&background=0F3B3E&color=fff&size=64&bold=true`
 })
 
 function isActive(path: string): boolean {
@@ -199,8 +199,14 @@ async function handleDeleteSession(sessionId: string) {
 }
 
 async function handleLogout() {
-  await authStore.logout()
-  router.push('/login')
+  try {
+    await authStore.logout()
+    ElMessage.success('已退出登录')
+  } catch (error: any) {
+    ElMessage.error(error?.message || '退出登录失败')
+  } finally {
+    router.push('/login')
+  }
 }
 
 function handleCommand(command: string) {
@@ -229,16 +235,16 @@ onMounted(() => {
   overflow: hidden;
 }
 
-/* ===== 第一栏：菜单栏 ===== */
+/* ===== 第一栏：菜单栏（墨玉绿主框架） ===== */
 .menu-bar {
   width: 200px;
   flex-shrink: 0;
-  background: linear-gradient(180deg, #e0f7fa 0%, #e0f2f1 100%);
+  background: linear-gradient(180deg, #0F3B3E 0%, #0A2A2C 100%);
   display: flex;
   flex-direction: column;
   padding: 16px 0;
   z-index: 100;
-  border-right: 1px solid #b2dfdb;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .menu-logo {
@@ -253,15 +259,16 @@ onMounted(() => {
     width: 36px;
     height: 36px;
     border-radius: 8px;
-    background: linear-gradient(135deg, #26c6da, #4db6ac);
+    background: linear-gradient(135deg, #F97316 0%, #FB923C 100%);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3);
   }
 
   .logo-text {
-    color: #006064;
+    color: #FFFFFF;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -286,24 +293,26 @@ onMounted(() => {
   padding: 10px 12px;
   border-radius: 8px;
   text-decoration: none;
-  color: #4b636e;
+  color: #B8C7C8;
   font-size: 14px;
   font-weight: 500;
   transition: all 0.15s;
   cursor: pointer;
   border: none;
+  border-left: 3px solid transparent;
   background: transparent;
   min-height: 44px;
 
   &:hover {
-    background: rgba(38, 198, 218, 0.08);
-    color: #006064;
+    background: rgba(255, 255, 255, 0.06);
+    color: #FFFFFF;
   }
 
   &.active {
-    background: linear-gradient(135deg, #26c6da, #4db6ac);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(38, 198, 218, 0.25);
+    background: rgba(249, 115, 22, 0.16);
+    border-left: 3px solid #F97316;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(249, 115, 22, 0.18);
   }
 
   .menu-label {
@@ -325,7 +334,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-top: 1px solid #b2dfdb;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .footer-user {
@@ -342,7 +351,7 @@ onMounted(() => {
 
   .footer-name {
     font-size: 13px;
-    color: #006064;
+    color: #FFFFFF;
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -351,17 +360,17 @@ onMounted(() => {
 
   .footer-role {
     font-size: 11px;
-    color: #80cbc4;
+    color: #8AA0A1;
   }
 }
 
 .footer-logout {
-  color: #80cbc4;
+  color: #8AA0A1;
   padding: 6px;
   flex-shrink: 0;
 
   &:hover {
-    color: #e57373;
+    color: #F97316;
   }
 }
 
@@ -370,7 +379,7 @@ onMounted(() => {
   width: 280px;
   flex-shrink: 0;
   background: #fff;
-  border-right: 1px solid #e0f2f1;
+  border-right: 1px solid #E5E7EB;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -379,18 +388,18 @@ onMounted(() => {
 .session-toggle {
   width: 20px;
   flex-shrink: 0;
-  background: #f7fbfc;
-  border-right: 1px solid #e0f2f1;
+  background: #F8FAFB;
+  border-right: 1px solid #E5E7EB;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: #80cbc4;
+  color: #9CA3AF;
   transition: all 0.15s;
 
   &:hover {
-    background: #e0f7fa;
-    color: #006064;
+    background: #E7EBEB;
+    color: #0F3B3E;
   }
 }
 
@@ -413,7 +422,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: #f7fbfc;
+  background: #F8FAFB;
 }
 
 .content-header {
@@ -423,14 +432,14 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   background: #fff;
-  border-bottom: 1px solid #e0f2f1;
+  border-bottom: 1px solid #E5E7EB;
   padding: 0 24px;
 }
 
 .header-title {
   font-size: 16px;
   font-weight: 600;
-  color: #006064;
+  color: #0F3B3E;
 }
 
 .header-right {
@@ -446,7 +455,7 @@ onMounted(() => {
 
   .username {
     font-size: 14px;
-    color: #4b636e;
+    color: #374151;
   }
 }
 

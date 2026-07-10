@@ -152,14 +152,14 @@ function escapeHtml(text: string): string {
   :deep(h1) {
     font-size: 22px;
     font-weight: 700;
-    color: #0a1628;
+    color: #0F3B3E;
     margin: 20px 0 12px;
   }
 
   :deep(h2) {
     font-size: 18px;
     font-weight: 600;
-    color: #0a1628;
+    color: #0F3B3E;
     margin: 18px 0 10px;
     padding-bottom: 6px;
     border-bottom: 1px solid #e5e7eb;
@@ -168,7 +168,7 @@ function escapeHtml(text: string): string {
   :deep(h3) {
     font-size: 16px;
     font-weight: 600;
-    color: #0a1628;
+    color: #0F3B3E;
     margin: 16px 0 8px;
   }
 
@@ -191,7 +191,7 @@ function escapeHtml(text: string): string {
     border-radius: 4px;
     font-family: 'Consolas', 'Monaco', monospace;
     font-size: 13px;
-    color: #014db2;
+    color: #0F3B3E;
   }
 
   :deep(pre) {
@@ -242,10 +242,10 @@ function escapeHtml(text: string): string {
   }
 
   :deep(blockquote) {
-    border-left: 3px solid #014db2;
+    border-left: 3px solid #0F3B3E;
     padding: 8px 16px;
     margin: 12px 0;
-    background: #eff6ff;
+    background: #E7EBEB;
     border-radius: 0 8px 8px 0;
     color: #374151;
   }
@@ -257,7 +257,7 @@ function escapeHtml(text: string): string {
   }
 
   :deep(a) {
-    color: #014db2;
+    color: #0F3B3E;
     text-decoration: none;
     &:hover {
       text-decoration: underline;
@@ -266,7 +266,7 @@ function escapeHtml(text: string): string {
 
   :deep(strong) {
     font-weight: 600;
-    color: #0a1628;
+    color: #0F3B3E;
   }
 }
 </style>

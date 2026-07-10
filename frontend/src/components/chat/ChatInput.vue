@@ -156,11 +156,11 @@ async function handleUpload(options: UploadRequestOptions) {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: #E7EBEB;
+  border: 1px solid #CFD7D8;
   border-radius: 6px;
   font-size: 12px;
-  color: #014db2;
+  color: #0F3B3E;
 
   .file-name {
     max-width: 150px;
@@ -195,9 +195,9 @@ async function handleUpload(options: UploadRequestOptions) {
   flex-shrink: 0;
 
   &:hover:not(:disabled) {
-    border-color: #014db2;
-    color: #014db2;
-    background: #eff6ff;
+    border-color: #0F3B3E;
+    color: #0F3B3E;
+    background: #E7EBEB;
   }
 }
 
@@ -225,9 +225,9 @@ async function handleUpload(options: UploadRequestOptions) {
     transition: border-color 0.2s;
 
     &:focus {
-      border-color: #014db2;
+      border-color: #0F3B3E;
       background: #fff;
-      box-shadow: 0 0 0 3px rgba(1, 77, 178, 0.08);
+      box-shadow: 0 0 0 3px rgba(15, 59, 62, 0.08);
     }
   }
 }

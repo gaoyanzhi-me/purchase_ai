@@ -1,31 +1,39 @@
-// ===== 主色系（浅青色渐变主题） =====
-$color-primary: #26C6DA;
-$color-primary-light: #4DD0E1;
-$color-primary-dark: #0097A7;
-$color-primary-gradient: linear-gradient(135deg, #26C6DA 0%, #4DB6AC 100%);
+// ===== 主色系（稳重大地色 / 墨玉绿·藏青） =====
+$color-primary: #0F3B3E;
+$color-primary-light: #1B5559;
+$color-primary-dark: #0A2A2C;
+$color-primary-gradient: linear-gradient(135deg, #0F3B3E 0%, #1B5559 100%);
 
-// ===== 品牌深色 =====
-$color-brand-dark: #006064;
+// ===== 辅色：警示橙（突出风控） =====
+$color-accent: #F97316;
+$color-accent-light: #FB923C;
+$color-accent-dark: #EA580C;
+$color-accent-gradient: linear-gradient(135deg, #F97316 0%, #FB923C 100%);
+$color-accent-tint: #FFF1E6;
+$color-accent-border: #FDBA74;
+
+// ===== 品牌深色（侧边栏框架） =====
+$color-brand-dark: #0A2A2C;
 
 // ===== 功能色 =====
 $color-success: #10B981;
-$color-warning: #F59E0B;
+$color-warning: #F97316;
 $color-danger: #EF4444;
 $color-info: #6B7280;
 
 // ===== 中性色 =====
-$color-text-primary: #263238;
-$color-text-regular: #4B636E;
-$color-text-secondary: #78909C;
-$color-text-placeholder: #90A4AE;
+$color-text-primary: #1F2937;
+$color-text-regular: #374151;
+$color-text-secondary: #6B7280;
+$color-text-placeholder: #9CA3AF;
 
-$color-border: #B2DFDB;
-$color-border-light: #E0F2F1;
-$color-border-lighter: #F0FAFA;
+$color-border: #D1D5DB;
+$color-border-light: #E5E7EB;
+$color-border-lighter: #F3F4F6;
 
-$color-bg: #F7FBFC;
+$color-bg: #F8FAFB;
 $color-bg-white: #FFFFFF;
-$color-bg-dark: #006064;
+$color-bg-dark: #0F3B3E;
 
 // ===== 间距 =====
 $spacing-xs: 4px;
@@ -50,17 +58,18 @@ $border-radius-base: 6px;
 $border-radius-lg: 8px;
 $border-radius-xl: 12px;
 
-// ===== 阴影（克制柔和） =====
-$shadow-sm: 0 1px 3px rgba(0, 150, 136, 0.06);
-$shadow-base: 0 2px 8px rgba(0, 150, 136, 0.08);
-$shadow-lg: 0 8px 24px rgba(0, 150, 136, 0.1);
+// ===== 阴影（克制柔和，墨玉绿基调） =====
+$shadow-sm: 0 1px 3px rgba(15, 59, 62, 0.06);
+$shadow-base: 0 2px 8px rgba(15, 59, 62, 0.08);
+$shadow-lg: 0 8px 24px rgba(15, 59, 62, 0.1);
 
-// ===== 侧边栏（浅青色主题） =====
+// ===== 侧边栏（墨玉绿主框架） =====
 $sidebar-width: 200px;
-$sidebar-bg: linear-gradient(180deg, #E0F7FA 0%, #E0F2F1 100%);
-$sidebar-text: #4B636E;
+$sidebar-bg: linear-gradient(180deg, #0F3B3E 0%, #0A2A2C 100%);
+$sidebar-text: #B8C7C8;
 $sidebar-active-text: #FFFFFF;
-$sidebar-active-bg: linear-gradient(135deg, #26C6DA, #4DB6AC);
+$sidebar-active-bg: rgba(249, 115, 22, 0.16);   // 橙色点缀，突出当前/风控
+$sidebar-hover-bg: rgba(255, 255, 255, 0.06);
 
 // ===== Header =====
 $header-height: 56px;

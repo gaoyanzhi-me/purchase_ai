@@ -3,7 +3,7 @@
     <div class="page-header">
       <div class="header-content">
         <h2>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#006064" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0F3B3E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
             <line x1="16" y1="13" x2="8" y2="13"/>
@@ -247,8 +247,8 @@ function parseRequirementContent(text: string): RequirementResult {
 }
 
 function scoreColor(score: number): string {
-  if (score >= 80) return '#10b981'
-  if (score >= 60) return '#f59e0b'
+  if (score >= 80) return '#F97316'
+  if (score >= 60) return '#EA580C'
   return '#ef4444'
 }
 
@@ -278,7 +278,7 @@ function formatMoney(n: number): string {
   margin-bottom: 20px;
 
   .header-content {
-    h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
+    h2 { font-size: 20px; font-weight: 700; color: #0F3B3E; margin: 0 0 6px; }
     p { font-size: 14px; color: #6b7280; margin: 0; }
   }
 }
@@ -299,7 +299,7 @@ function formatMoney(n: number): string {
 .card-title {
   font-size: 16px;
   font-weight: 600;
-  color: #0a1628;
+  color: #0F3B3E;
 }
 
 .query-input {
@@ -348,7 +348,7 @@ function formatMoney(n: number): string {
 .clarify-section, .anomaly-section {
   margin-top: 16px;
 
-  h4 { font-size: 15px; color: #0a1628; margin: 0 0 12px; }
+  h4 { font-size: 15px; color: #0F3B3E; margin: 0 0 12px; }
 }
 
 .clarify-item {
@@ -454,12 +454,12 @@ function formatMoney(n: number): string {
   .empty-icon {
     width: 64px; height: 64px;
     border-radius: 50%;
-    background: #e0f7fa;
-    color: #26c6da;
+    background: #E7EBEB;
+    color: #0F3B3E;
     display: flex; align-items: center; justify-content: center;
   }
 
-  .empty-title { font-size: 18px; font-weight: 600; color: #0a1628; }
+  .empty-title { font-size: 18px; font-weight: 600; color: #0F3B3E; }
   .empty-desc { font-size: 14px; color: #6b7280; }
 }
 </style>

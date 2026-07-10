@@ -62,6 +62,7 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { User, Lock } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
@@ -96,9 +97,11 @@ async function handleLogin() {
   loading.value = true
   try {
     await authStore.login(loginForm)
+    ElMessage.success('登录成功')
     router.push('/chat')
   } catch (error: any) {
     errorMessage.value = error.message || '登录失败，请重试'
+    ElMessage.error(error.message || '登录失败，请重试')
   } finally {
     loading.value = false
   }
@@ -112,17 +115,17 @@ async function handleLogin() {
   align-items: center;
   min-height: 100vh;
   padding: 24px;
-  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 40%, #e0f2f1 100%);
+  background: linear-gradient(135deg, #0F3B3E 0%, #0A2A2C 55%, #103B3F 100%);
 }
 
 .login-card {
   width: 100%;
   max-width: 400px;
   padding: 44px 40px 40px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 20px;
-  box-shadow: 0 20px 60px rgba(0, 150, 136, 0.12), 0 8px 24px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 20px 60px rgba(15, 59, 62, 0.28), 0 8px 24px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(10px);
 }
 
@@ -135,14 +138,14 @@ async function handleLogin() {
     width: 56px;
     height: 56px;
     border-radius: 16px;
-    background: linear-gradient(135deg, #26c6da 0%, #4db6ac 100%);
+    background: linear-gradient(135deg, #F97316 0%, #FB923C 100%);
     color: #fff;
     font-size: 24px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 8px 20px rgba(38, 198, 218, 0.3);
+    box-shadow: 0 8px 20px rgba(249, 115, 22, 0.35);
   }
 }
 
@@ -150,7 +153,7 @@ async function handleLogin() {
   text-align: center;
   font-size: 24px;
   font-weight: 700;
-  color: #006064;
+  color: #0F3B3E;
   margin: 0 0 8px;
   letter-spacing: 0.5px;
 }
@@ -158,7 +161,7 @@ async function handleLogin() {
 .login-subtitle {
   text-align: center;
   font-size: 14px;
-  color: #4b636e;
+  color: #6B7280;
   margin: 0 0 32px;
 }
 
@@ -168,34 +171,34 @@ async function handleLogin() {
   }
 
   .el-form-item__label {
-    color: #006064;
+    color: #0F3B3E;
     font-weight: 500;
     padding-bottom: 4px;
   }
 }
 
 :deep(.el-input__wrapper) {
-  background-color: #f7fbfc;
+  background-color: #F8FAFB;
   border-radius: 10px;
-  box-shadow: 0 0 0 1px #b2dfdb inset;
+  box-shadow: 0 0 0 1px #D1D5DB inset;
   padding: 0 14px;
 
   &.is-focus {
-    box-shadow: 0 0 0 1px #26c6da inset, 0 0 0 4px rgba(38, 198, 218, 0.1);
+    box-shadow: 0 0 0 1px #0F3B3E inset, 0 0 0 4px rgba(15, 59, 62, 0.08);
   }
 }
 
 :deep(.el-input__inner) {
-  color: #263238;
+  color: #1F2937;
   height: 46px;
 
   &::placeholder {
-    color: #90a4ae;
+    color: #9CA3AF;
   }
 }
 
 :deep(.el-input__icon) {
-  color: #80cbc4;
+  color: #9CA3AF;
 }
 
 .login-button {
@@ -207,13 +210,13 @@ async function handleLogin() {
   font-weight: 600;
   letter-spacing: 2px;
   border: none;
-  background: linear-gradient(135deg, #26c6da 0%, #4db6ac 100%);
-  box-shadow: 0 8px 20px rgba(38, 198, 218, 0.3);
+  background: linear-gradient(135deg, #F97316 0%, #FB923C 100%);
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.32);
   transition: transform 0.2s, box-shadow 0.2s;
 
   &:hover {
     transform: translateY(-1px);
-    box-shadow: 0 12px 24px rgba(38, 198, 218, 0.38);
+    box-shadow: 0 12px 24px rgba(249, 115, 22, 0.4);
   }
 
   &:active {

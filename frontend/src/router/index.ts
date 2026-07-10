@@ -42,6 +42,7 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     component: () => import('@/components/layout/AppLayout.vue'),
     meta: {
+      title: '采购智能 AI Agent 平台',
       requiresAuth: true,
       guestOnly: false,
     },
