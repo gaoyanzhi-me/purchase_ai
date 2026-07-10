@@ -1,5 +1,6 @@
 # backend/mcp/gateway.py
 
+import asyncio
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 from enum import Enum
@@ -225,7 +226,6 @@ class MCPGateway:
         self, calls: List[MCPToolCall], db: AsyncSession = None
     ) -> List[MCPToolResponse]:
         """并行批量调用 MCP Tool"""
-        import asyncio
         tasks = [self.call(c, db=db) for c in calls]
         return await asyncio.gather(*tasks)
 

@@ -13,8 +13,7 @@ from backend.dto.session import (
     SessionListResponse,
     SessionDeleteResponse,
 )
-from backend.dto.common import ApiResponse
-from backend.core.response import success_response, error_response
+from backend.core.response import ApiResponse, success_response, error_response
 from backend.core.exceptions import NotFoundException, ErrorCodes
 
 router = APIRouter(prefix="/sessions", tags=["会话管理"])

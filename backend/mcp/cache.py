@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import random
 from typing import Dict, Any, Optional
 from loguru import logger
 
@@ -44,7 +45,6 @@ class MCPCacheManager:
         if not self.redis or ttl <= 0:
             return
         key = self._build_cache_key(server_name, tool_name, params)
-        import random
         jitter = int(ttl * 0.1 * (random.random() * 2 - 1))
         effective_ttl = max(1, ttl + jitter)
         await self.redis.setex(key, effective_ttl, json.dumps(data, ensure_ascii=False))

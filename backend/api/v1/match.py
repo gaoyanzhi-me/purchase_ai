@@ -7,6 +7,9 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, get_db
+from backend.repository.match_batch_repo import (
+    MatchBatchRepo, MatchDocumentRepo, MatchDiscrepancyRepo,
+)
 from backend.service.match_service import match_service
 
 router = APIRouter(prefix="/match", tags=["三单匹配"])
@@ -90,7 +93,6 @@ async def match_history(
     db: AsyncSession = Depends(get_db),
 ):
     """获取用户的匹配历史列表"""
-    from backend.repository.match_batch_repo import MatchBatchRepo
 
     repo = MatchBatchRepo(db)
     batches = await repo.list_by_user(
@@ -129,9 +131,6 @@ async def match_detail(
     db: AsyncSession = Depends(get_db),
 ):
     """获取某批次的完整匹配详情（含三份文档字段 + 差异明细）"""
-    from backend.repository.match_batch_repo import (
-        MatchBatchRepo, MatchDocumentRepo, MatchDiscrepancyRepo,
-    )
 
     batch_repo = MatchBatchRepo(db)
     batch = await batch_repo.get_by_batch_no(batch_no)

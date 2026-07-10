@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import tempfile
 from typing import Dict, Any, Optional
 from loguru import logger
@@ -197,7 +198,6 @@ class QwenVLClient:
         try:
             return json.loads(content)
         except json.JSONDecodeError:
-            import re
             match = re.search(r"\{[\s\S]*\}", content)
             if match:
                 try:

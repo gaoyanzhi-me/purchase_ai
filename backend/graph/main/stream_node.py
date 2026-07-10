@@ -1,5 +1,6 @@
 # backend/graph/main/stream_node.py
 
+from langchain_core.messages import HumanMessage
 from backend.graph.state import MainGraphState
 from loguru import logger
 
@@ -13,7 +14,6 @@ async def stream_output_node(state: MainGraphState) -> dict:
         messages = state.get("messages", [])
         user_input = ""
         if messages:
-            from langchain_core.messages import HumanMessage
             for msg in reversed(messages):
                 if isinstance(msg, HumanMessage):
                     user_input = msg.content

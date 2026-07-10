@@ -1,6 +1,7 @@
 # backend/graph/main/intent_router_node.py
 
 from typing import Literal
+from langchain_core.messages import HumanMessage
 from backend.graph.state import MainGraphState
 from loguru import logger
 
@@ -12,7 +13,6 @@ async def intent_router_node(state: MainGraphState) -> dict:
     user_input = ""
     messages = state.get("messages", [])
     if messages:
-        from langchain_core.messages import HumanMessage
         for msg in reversed(messages):
             if isinstance(msg, HumanMessage):
                 user_input = msg.content

@@ -1,5 +1,6 @@
 # backend/repository/user_repo.py
 
+from datetime import datetime
 from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +52,6 @@ class UserRepo(BaseRepository[User]):
         return result.scalar_one_or_none() is not None
 
     async def update_last_login(self, user_id: int) -> None:
-        from datetime import datetime
         user = await self.get_by_id(user_id)
         if user:
             user.last_login_at = datetime.now()

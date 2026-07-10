@@ -2,18 +2,22 @@
 
 from pydantic_settings import BaseSettings
 from typing import List
+from pathlib import Path
+
+# 项目根目录（backend/ 的上级目录）
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
     """全局配置（读取 .env 文件）"""
 
     # Application
-    app_name: str = "Purchase AI Agent Platform"
+    app_name: str = "采购AI辅助平台"
     app_version: str = "0.1.0"
     app_debug: bool = False
     app_log_level: str = "INFO"
     app_host: str = "0.0.0.0"
-    app_port: int = 8000
+    app_port: int = 13801
 
     # CORS
     allowed_origins: List[str] = []
@@ -44,7 +48,7 @@ class Settings(BaseSettings):
     mysql_port: int = 3306
     mysql_user: str = "root"
     mysql_password: str = ""
-    mysql_database: str = "purchase_platform"
+    mysql_database: str = "purchase_ai"
 
     # Redis
     redis_host: str = "127.0.0.1"
@@ -75,7 +79,7 @@ class Settings(BaseSettings):
     idempotent_ttl: int = 300  # 幂等缓存 TTL（秒），默认 5 分钟
 
     model_config = {
-        "env_file": ".env",
+        "env_file": str(PROJECT_ROOT / ".env"),
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
         "extra": "ignore",

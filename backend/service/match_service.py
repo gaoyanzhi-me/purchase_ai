@@ -1,5 +1,6 @@
 # backend/service/match_service.py
 
+import os
 import uuid
 from datetime import datetime
 from typing import Dict, Any, List, Optional
@@ -348,7 +349,6 @@ class MatchService:
 
     @staticmethod
     def _get_ext(filename: str) -> str:
-        import os
         return os.path.splitext(filename)[1].lower() or ".pdf"
 
     @staticmethod

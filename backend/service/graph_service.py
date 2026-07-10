@@ -3,6 +3,7 @@
 import os
 import time
 from typing import AsyncGenerator, Dict, Any, Optional
+from langchain_core.messages import HumanMessage
 from loguru import logger
 
 from backend.graph.manager.graph_manager import graph_manager
@@ -171,7 +172,6 @@ class GraphService:
         tenant_id: str = "default",
     ) -> MainGraphState:
         """构建初始图状态（用于非流式调用）"""
-        from langchain_core.messages import HumanMessage
 
         return {
             "session_id": session_id,

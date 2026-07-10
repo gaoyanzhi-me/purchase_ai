@@ -7,6 +7,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from loguru import logger
 
 from backend.settings import settings
+from backend.prompt.loader import prompt_loader
 
 
 class LLMClient:
@@ -111,7 +112,6 @@ class LLMClient:
             {"intent": "requirement"|"supplier"|"three_way_match"|"unknown",
              "confidence": float}
         """
-        from backend.prompt.loader import prompt_loader
 
         system_prompt = prompt_loader.get("intent_router")
         messages = [

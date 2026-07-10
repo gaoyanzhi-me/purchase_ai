@@ -13,9 +13,8 @@ from backend.dto.auth import (
     TokenRefreshResponse,
     UserInfoResponse,
 )
-from backend.dto.common import ApiResponse
 from backend.core.exceptions import AuthException
-from backend.core.response import success_response, error_response
+from backend.core.response import ApiResponse, success_response, error_response
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 

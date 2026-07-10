@@ -1,9 +1,13 @@
 # backend/mcp/erp_mcp.py
 
+from datetime import datetime
+from decimal import Decimal
 from typing import Dict, Any
 from loguru import logger
+from sqlalchemy import select, and_, func
 
 from backend.mcp.base import BaseMCPTool, register_mcp_tool
+from backend.model.purchase_order import PurchaseOrder
 from backend.repository.purchase_order_repo import PurchaseOrderRepo
 from backend.repository.contract_repo import ContractRepo
 from backend.repository.invoice_repo import InvoiceRepo
@@ -305,11 +309,6 @@ class GetOrderStatisticsTool(BaseMCPTool):
                     "备用供应商": {"count": 17, "amount": 500000.00},
                 },
             }
-
-        from datetime import datetime
-        from decimal import Decimal
-        from sqlalchemy import select, and_, func
-        from backend.model.purchase_order import PurchaseOrder
 
         conditions = [PurchaseOrder.deleted_at.is_(None)]
 

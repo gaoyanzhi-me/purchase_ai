@@ -1,5 +1,6 @@
 # backend/repository/budget_repo.py
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional, Dict, Any
 from sqlalchemy import select, and_
@@ -31,7 +32,6 @@ class BudgetRepo(BaseRepository[Budget]):
     async def check_available(self, department: str, amount: float) -> Dict[str, Any]:
         """检查预算是否充足"""
         # 使用当前年份
-        from datetime import datetime
         current_year = datetime.now().year
 
         budget = await self.get_by_department_year(department, current_year)

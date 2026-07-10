@@ -1,12 +1,17 @@
 # backend/service/chat_service.py
 
+import json
 import os
 import uuid
 from typing import AsyncGenerator, Dict, Any, Optional, List
 from loguru import logger
 
-from backend.service.graph_service import graph_service
+from backend.core.database import AsyncSessionLocal
 from backend.core.exceptions import ValidationException, ErrorCodes
+from backend.model.conversation_memory import ConversationMemory
+from backend.repository.conversation_memory_repo import ConversationMemoryRepo
+from backend.repository.session_repo import SessionRepo
+from backend.service.graph_service import graph_service
 from backend.settings import settings
 
 
@@ -166,11 +171,6 @@ class ChatService:
     ) -> None:
         """保存对话记忆到数据库（异步非阻塞）"""
         try:
-            from backend.core.database import AsyncSessionLocal
-            from backend.repository.conversation_memory_repo import ConversationMemoryRepo
-            from backend.model.conversation_memory import ConversationMemory
-            import json
-
             async with AsyncSessionLocal() as db:
                 repo = ConversationMemoryRepo(db)
                 memory = ConversationMemory(
@@ -202,9 +202,6 @@ class ChatService:
     async def _update_session_meta(self, session_id: str, message: str) -> None:
         """更新会话元数据（消息数 + 最后消息 + 活跃时间）"""
         try:
-            from backend.core.database import AsyncSessionLocal
-            from backend.repository.session_repo import SessionRepo
-
             async with AsyncSessionLocal() as db:
                 repo = SessionRepo(db)
                 await repo.update_last_message(session_id, message, 1)

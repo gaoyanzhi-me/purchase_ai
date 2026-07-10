@@ -5,6 +5,7 @@ from typing import TypedDict, Literal, Dict, Any, List, Optional
 from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
+from backend.ai.qwenvl_client import qwenvl_client
 from backend.graph.state import SubGraphBaseState
 from backend.graph.checkpoint.checkpoint_config import create_redis_saver
 from backend.mcp.gateway import mcp_gateway, MCPToolCall
@@ -125,7 +126,6 @@ def route_after_prepare(state: ThreeWayMatchState) -> Literal["continue", "end"]
 
 async def file_parse_node(state: ThreeWayMatchState) -> dict:
     """文件解析节点：调用 Qwen-VL 提取上传文件的结构化字段"""
-    from backend.ai.qwenvl_client import qwenvl_client
 
     result: Dict[str, Any] = {}
 

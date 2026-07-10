@@ -2,6 +2,7 @@
 
 from typing import TypedDict, Literal, Dict, Any, List
 from langgraph.graph import StateGraph, START, END
+from langchain_core.messages import HumanMessage
 from backend.graph.checkpoint.checkpoint_config import create_redis_saver
 from loguru import logger
 
@@ -86,7 +87,6 @@ async def context_prepare_node(state: SupplierGraphState) -> dict:
         messages = state.get("messages", [])
         user_query = ""
         if messages:
-            from langchain_core.messages import HumanMessage
             for msg in reversed(messages):
                 if isinstance(msg, HumanMessage):
                     user_query = msg.content
