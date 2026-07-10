@@ -83,9 +83,14 @@ class AuthService:
         access_token, access_jti = create_access_token(user.id, user.username)
         refresh_token, refresh_jti = create_refresh_token(user.id, user.username)
 
-        # 5. Token 写入 Redis
-        await auth_redis.store_access_token(access_jti, user.id)
-        await auth_redis.store_refresh_token(refresh_jti, user.id)
+        # 5. Token 写入 Redis（关键操作：失败则登录失败）
+        if not await auth_redis.store_access_token(access_jti, user.id):
+            logger.error(f"Redis 存储 Access Token 失败 user_id={user.id}")
+            raise AuthException(ErrorCodes.SYSTEM_ERROR, "认证服务暂不可用，请稍后重试")
+        if not await auth_redis.store_refresh_token(refresh_jti, user.id):
+            await auth_redis.delete_token(access_jti)  # 回滚已写入的 access token
+            logger.error(f"Redis 存储 Refresh Token 失败 user_id={user.id}")
+            raise AuthException(ErrorCodes.SYSTEM_ERROR, "认证服务暂不可用，请稍后重试")
 
         # 6. 查角色权限 → 写入 Redis 缓存
         roles = await self.user_repo.get_user_roles(user.id)
@@ -159,8 +164,13 @@ class AuthService:
         # 5. 撤销旧 Token → 写入新 Token 到 Redis
         if old_jti:
             await auth_redis.delete_refresh_token(old_jti)
-        await auth_redis.store_access_token(new_access_jti, user_id)
-        await auth_redis.store_refresh_token(new_refresh_jti, user_id)
+        if not await auth_redis.store_access_token(new_access_jti, user_id):
+            logger.error(f"Redis 存储新 Access Token 失败 user_id={user_id}")
+            raise AuthException(ErrorCodes.SYSTEM_ERROR, "认证服务暂不可用，请稍后重试")
+        if not await auth_redis.store_refresh_token(new_refresh_jti, user_id):
+            await auth_redis.delete_token(new_access_jti)
+            logger.error(f"Redis 存储新 Refresh Token 失败 user_id={user_id}")
+            raise AuthException(ErrorCodes.SYSTEM_ERROR, "认证服务暂不可用，请稍后重试")
 
         # 6. 刷新角色权限缓存
         roles = await self.user_repo.get_user_roles(user_id)

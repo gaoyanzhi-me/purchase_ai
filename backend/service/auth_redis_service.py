@@ -75,10 +75,10 @@ class AuthRedisService:
             ttl = settings.jwt_access_token_expire_minutes * 60
             r = await self._redis()
             await r.set(key, str(user_id), ex=ttl)
-            logger.debug(f"Redis SET {key} (TTL={ttl}s)")
+            logger.info(f"Redis SET {key} (TTL={ttl}s)")
             return True
         except Exception as e:
-            logger.warning(f"Redis 存储 Access Token 失败: {e}")
+            logger.error(f"Redis 存储 Access Token 失败: {e}")
             return False
 
     async def store_refresh_token(self, jti: str, user_id: int) -> bool:
@@ -88,10 +88,10 @@ class AuthRedisService:
             ttl = settings.jwt_refresh_token_expire_days * 86400
             r = await self._redis()
             await r.set(key, str(user_id), ex=ttl)
-            logger.debug(f"Redis SET {key} (TTL={ttl}s)")
+            logger.info(f"Redis SET {key} (TTL={ttl}s)")
             return True
         except Exception as e:
-            logger.warning(f"Redis 存储 Refresh Token 失败: {e}")
+            logger.error(f"Redis 存储 Refresh Token 失败: {e}")
             return False
 
     async def validate_token(self, jti: str) -> Optional[int]:
@@ -108,7 +108,7 @@ class AuthRedisService:
                 return int(val)
             return None
         except Exception as e:
-            logger.warning(f"Redis 验证 Token 失败: {e}")
+            logger.error(f"Redis 验证 Token 失败: {e}")
             return None  # Redis 不可用时降级为仅 JWT 校验
 
     async def validate_refresh_token(self, jti: str) -> Optional[int]:
@@ -121,7 +121,7 @@ class AuthRedisService:
                 return int(val)
             return None
         except Exception as e:
-            logger.warning(f"Redis 验证 Refresh Token 失败: {e}")
+            logger.error(f"Redis 验证 Refresh Token 失败: {e}")
             return None
 
     async def delete_token(self, jti: str) -> bool:
@@ -130,7 +130,7 @@ class AuthRedisService:
             key = self._token_key(jti)
             r = await self._redis()
             await r.delete(key)
-            logger.debug(f"Redis DEL {key}")
+            logger.info(f"Redis DEL {key}")
             return True
         except Exception as e:
             logger.warning(f"Redis 删除 Token 失败: {e}")
@@ -142,10 +142,10 @@ class AuthRedisService:
             key = self._refresh_key(jti)
             r = await self._redis()
             await r.delete(key)
-            logger.debug(f"Redis DEL {key}")
+            logger.info(f"Redis DEL {key}")
             return True
         except Exception as e:
-            logger.warning(f"Redis 删除 Refresh Token 失败: {e}")
+            logger.error(f"Redis 删除 Refresh Token 失败: {e}")
             return False
 
     # ── 角色/权限缓存 ─────────────────────────────────────────
@@ -156,7 +156,7 @@ class AuthRedisService:
             key = self._roles_key(user_id)
             r = await self._redis()
             await r.set(key, json.dumps(roles), ex=self.USER_CACHE_TTL)
-            logger.debug(f"Redis SET {key} -> {roles}")
+            logger.info(f"Redis SET {key} -> {roles}")
             return True
         except Exception as e:
             logger.warning(f"Redis 缓存角色失败: {e}")
@@ -172,7 +172,7 @@ class AuthRedisService:
                 return json.loads(val)
             return None
         except Exception as e:
-            logger.warning(f"Redis 读取角色失败: {e}")
+            logger.error(f"Redis 读取角色失败: {e}")
             return None
 
     async def cache_permissions(self, user_id: int, perms: List[str]) -> bool:
@@ -181,10 +181,10 @@ class AuthRedisService:
             key = self._perms_key(user_id)
             r = await self._redis()
             await r.set(key, json.dumps(perms), ex=self.USER_CACHE_TTL)
-            logger.debug(f"Redis SET {key} -> {len(perms)} perms")
+            logger.info(f"Redis SET {key} -> {len(perms)} perms")
             return True
         except Exception as e:
-            logger.warning(f"Redis 缓存权限失败: {e}")
+            logger.error(f"Redis 缓存权限失败: {e}")
             return False
 
     async def get_permissions(self, user_id: int) -> Optional[List[str]]:
@@ -197,7 +197,7 @@ class AuthRedisService:
                 return json.loads(val)
             return None
         except Exception as e:
-            logger.warning(f"Redis 读取权限失败: {e}")
+            logger.error(f"Redis 读取权限失败: {e}")
             return None
 
     async def cache_user_info(self, user_id: int, info: Dict[str, Any]) -> bool:
@@ -208,7 +208,7 @@ class AuthRedisService:
             await r.set(key, json.dumps(info, default=str), ex=self.USER_CACHE_TTL)
             return True
         except Exception as e:
-            logger.warning(f"Redis 缓存用户信息失败: {e}")
+            logger.error(f"Redis 缓存用户信息失败: {e}")
             return False
 
     async def get_user_info(self, user_id: int) -> Optional[Dict[str, Any]]:
@@ -221,7 +221,7 @@ class AuthRedisService:
                 return json.loads(val)
             return None
         except Exception as e:
-            logger.warning(f"Redis 读取用户信息失败: {e}")
+            logger.error(f"Redis 读取用户信息失败: {e}")
             return None
 
     # ── 登录失败计数（防暴力破解）────────────────────────────
@@ -280,10 +280,10 @@ class AuthRedisService:
             key = self._blacklist_key(jti)
             r = await self._redis()
             await r.set(key, "1", ex=ttl)
-            logger.debug(f"Redis 黑名单 SET {key} (TTL={ttl}s)")
+            logger.info(f"Redis 黑名单 SET {key} (TTL={ttl}s)")
             return True
         except Exception as e:
-            logger.warning(f"Redis 黑名单写入失败: {e}")
+            logger.error(f"Redis 黑名单写入失败: {e}")
             return False
 
     async def is_blacklisted(self, jti: str) -> bool:
@@ -293,7 +293,7 @@ class AuthRedisService:
             r = await self._redis()
             return await r.exists(key) > 0
         except Exception as e:
-            logger.warning(f"Redis 黑名单检查异常: {e}")
+            logger.error(f"Redis 黑名单检查异常: {e}")
             return False  # Redis 不可用时降级放行
 
     # ── 批量清理 ──────────────────────────────────────────────
@@ -304,9 +304,9 @@ class AuthRedisService:
         try:
             r = await self._redis()
             await r.delete(*keys)
-            logger.debug(f"Redis 清除用户缓存 user_id={user_id}")
+            logger.info(f"Redis 清除用户缓存 user_id={user_id}")
         except Exception as e:
-            logger.warning(f"Redis 清除缓存失败: {e}")
+            logger.error(f"Redis 清除缓存失败: {e}")
 
 
 # 全局单例

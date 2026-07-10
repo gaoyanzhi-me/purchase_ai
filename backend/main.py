@@ -56,9 +56,7 @@ async def lifespan(app: FastAPI):
     yield
 
     # 关闭时：释放资源
-    from backend.core.redis import close_redis, redis_client
-    if redis_client:
-        await close_redis()
+    await close_redis()
     await engine.dispose()
     logger.info("数据库连接已释放")
 
