@@ -1,0 +1,85 @@
+// ===== Element Plus 样式覆盖 =====
+
+// 侧边栏菜单覆盖
+.el-menu {
+  border-right: none !important;
+}
+
+// 主色覆盖（与 design spec 对齐）
+:root {
+  --el-color-primary: #409EFF;
+  --el-color-primary-light-3: #79BBFF;
+  --el-color-primary-light-5: #A0CFFF;
+  --el-color-primary-light-7: #C6E2FF;
+  --el-color-primary-light-8: #D9ECFF;
+  --el-color-primary-light-9: #ECF5FF;
+  --el-color-primary-dark-2: #337ECC;
+
+  --el-color-success: #67C23A;
+  --el-color-warning: #E6A23C;
+  --el-color-danger: #F56C6C;
+  --el-color-info: #909399;
+
+  --el-text-color-primary: #303133;
+  --el-text-color-regular: #606266;
+  --el-text-color-secondary: #909399;
+  --el-text-color-placeholder: #C0C4CC;
+
+  --el-border-color: #DCDFE6;
+  --el-border-color-light: #E4E7ED;
+  --el-border-color-lighter: #EBEEF5;
+
+  --el-bg-color: #F5F7FA;
+  --el-bg-color-overlay: #FFFFFF;
+
+  --el-font-size-base: 14px;
+  --el-border-radius-base: 6px;
+}
+
+// 侧边栏样式
+.el-menu-vertical-demo {
+  height: 100%;
+  overflow-y: auto;
+
+  &.el-menu--collapse {
+    width: 64px;
+  }
+}
+
+// 暗色侧边栏
+.el-menu--vertical.el-menu--dark {
+  background-color: #304156;
+
+  .el-menu-item {
+    color: #BFCBD9;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: #409EFF;
+    }
+
+    &.is-active {
+      color: #409EFF;
+      background-color: rgba(64, 158, 255, 0.1);
+    }
+  }
+
+  .el-sub-menu__title {
+    color: #BFCBD9;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      color: #409EFF;
+    }
+  }
+}
+
+// 输入框聚焦样式
+.el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px #409EFF inset;
+}
+
+// 按钮圆角
+.el-button {
+  border-radius: 6px;
+}

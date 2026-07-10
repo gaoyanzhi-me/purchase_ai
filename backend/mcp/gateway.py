@@ -1,0 +1,186 @@
+# backend/mcp/gateway.py
+
+from typing import Dict, Any, List, Optional
+from datetime import datetime
+from enum import Enum
+from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+class ToolCallStatus(str, Enum):
+    """Tool 调用状态"""
+    SUCCESS = "success"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    CIRCUIT_OPEN = "circuit_open"
+    RATE_LIMITED = "rate_limited"
+    PERMISSION_DENIED = "permission_denied"
+    CACHE_HIT = "cache_hit"
+
+
+class MCPToolCall:
+    """MCP Tool 调用请求"""
+    def __init__(
+        self,
+        server_name: str,
+        tool_name: str,
+        params: Dict[str, Any],
+        caller_user_id: str = "",
+        caller_session_id: str = "",
+        trace_id: str = "",
+        skip_cache: bool = False,
+    ):
+        self.server_name = server_name
+        self.tool_name = tool_name
+        self.params = params
+        self.caller_user_id = caller_user_id
+        self.caller_session_id = caller_session_id
+        self.trace_id = trace_id
+        self.skip_cache = skip_cache
+
+
+class MCPToolResponse:
+    """MCP Tool 调用响应"""
+    def __init__(
+        self,
+        server_name: str,
+        tool_name: str,
+        success: bool,
+        status: ToolCallStatus = ToolCallStatus.FAILED,
+        data: Optional[Dict[str, Any]] = None,
+        error: Optional[str] = None,
+        error_code: Optional[str] = None,
+        elapsed_ms: float = 0.0,
+        retry_count: int = 0,
+        from_cache: bool = False,
+    ):
+        self.server_name = server_name
+        self.tool_name = tool_name
+        self.success = success
+        self.status = status
+        self.data = data
+        self.error = error
+        self.error_code = error_code
+        self.elapsed_ms = elapsed_ms
+        self.retry_count = retry_count
+        self.from_cache = from_cache
+        self.timestamp = datetime.now()
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "server_name": self.server_name,
+            "tool_name": self.tool_name,
+            "success": self.success,
+            "status": self.status.value,
+            "data": self.data,
+            "error": self.error,
+            "error_code": self.error_code,
+            "elapsed_ms": self.elapsed_ms,
+            "retry_count": self.retry_count,
+            "from_cache": self.from_cache,
+            "timestamp": self.timestamp.isoformat(),
+        }
+
+
+class MCPGateway:
+    """MCP Gateway — 统一调用入口（单例模式）"""
+
+    _instance: Optional["MCPGateway"] = None
+
+    def __new__(cls) -> "MCPGateway":
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance._registry: Dict[str, Any] = {}
+        return cls._instance
+
+    def register(self, tool: Any) -> None:
+        """注册 MCP Tool"""
+        self._registry[tool.full_name] = tool
+        logger.debug(f"MCP Tool 注册: {tool.full_name}")
+
+    def get_tool(self, tool_name: str) -> Optional[Any]:
+        """获取已注册的 MCP Tool"""
+        return self._registry.get(tool_name)
+
+    def list_tools(self) -> List[Dict[str, Any]]:
+        """列出所有已注册 Tool"""
+        return [
+            {
+                "name": tool.full_name,
+                "description": tool.description,
+                "server_name": tool.server_name,
+                "tool_name": tool.tool_name,
+                "input_schema": tool.input_schema,
+                "timeout": tool.timeout,
+                "max_retries": tool.max_retries,
+                "cache_ttl": tool.cache_ttl,
+            }
+            for tool in self._registry.values()
+        ]
+
+    async def call(self, call: MCPToolCall, db: AsyncSession = None) -> MCPToolResponse:
+        """调用 MCP Tool（完整生命周期），可选传入 DB session"""
+        start = datetime.now()
+
+        # 1. 查找 Tool
+        full_name = f"{call.server_name}.{call.tool_name}"
+        tool = self._registry.get(full_name)
+        if not tool:
+            return MCPToolResponse(
+                server_name=call.server_name,
+                tool_name=call.tool_name,
+                success=False,
+                status=ToolCallStatus.FAILED,
+                error=f"Tool 未注册: {full_name}",
+                error_code="TOOL_NOT_FOUND",
+            )
+
+        # 2. 参数校验
+        try:
+            await tool.validate_params(call.params)
+        except ValueError as e:
+            return MCPToolResponse(
+                server_name=call.server_name,
+                tool_name=call.tool_name,
+                success=False,
+                status=ToolCallStatus.FAILED,
+                error=str(e),
+                error_code="PARAM_INVALID",
+            )
+
+        # 3. 执行 Tool（传递 db session）
+        try:
+            result = await tool.execute(call.params, db=db)
+            elapsed = (datetime.now() - start).total_seconds() * 1000
+            logger.info(f"MCP 调用成功: {full_name}, 耗时={elapsed:.0f}ms")
+            return MCPToolResponse(
+                server_name=call.server_name,
+                tool_name=call.tool_name,
+                success=True,
+                status=ToolCallStatus.SUCCESS,
+                data=result,
+                elapsed_ms=elapsed,
+            )
+        except Exception as e:
+            elapsed = (datetime.now() - start).total_seconds() * 1000
+            logger.error(f"MCP 调用失败: {full_name}, error={e}")
+            return MCPToolResponse(
+                server_name=call.server_name,
+                tool_name=call.tool_name,
+                success=False,
+                status=ToolCallStatus.FAILED,
+                error=str(e),
+                elapsed_ms=elapsed,
+            )
+
+    async def batch_call(
+        self, calls: List[MCPToolCall], db: AsyncSession = None
+    ) -> List[MCPToolResponse]:
+        """并行批量调用 MCP Tool"""
+        import asyncio
+        tasks = [self.call(c, db=db) for c in calls]
+        return await asyncio.gather(*tasks)
+
+
+# 全局单例
+mcp_gateway = MCPGateway()

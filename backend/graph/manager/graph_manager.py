@@ -1,0 +1,147 @@
+# backend/graph/manager/graph_manager.py
+
+from typing import AsyncGenerator, Dict, Any
+from langgraph.graph import StateGraph, START, END
+from backend.graph.checkpoint.checkpoint_config import create_redis_saver
+from langchain_core.messages import HumanMessage
+from loguru import logger
+
+from backend.graph.state import MainGraphState
+
+
+class GraphManager:
+    """LangGraph 多图管理器
+
+    负责 Main Graph 构建、编译和流式调用。
+    Sub Graph 通过 add_node 方式注册为子图。
+    """
+
+    def __init__(self):
+        self.main_graph: StateGraph = self._build_main_graph()
+
+    def _build_main_graph(self) -> StateGraph:
+        """构建 Main Graph"""
+        from backend.graph.main.session_node import session_check_node
+        from backend.graph.main.login_node import login_check_node
+        from backend.graph.main.intent_router_node import (
+            intent_router_node,
+            route_intent,
+        )
+        from backend.graph.main.stream_node import stream_output_node
+        from backend.graph.main.checkpoint_node import checkpoint_save_node
+        from backend.graph.main.memory_node import memory_manager_node
+        from backend.graph.main.error_handler_node import error_handler_node
+        from backend.graph.sub.requirement_graph import requirement_graph
+        from backend.graph.sub.supplier_graph import supplier_graph
+        from backend.graph.sub.three_way_match_graph import three_way_match_graph
+
+        workflow = StateGraph(MainGraphState)
+
+        # Main Graph 核心节点
+        workflow.add_node("session_check", session_check_node)
+        workflow.add_node("login_check", login_check_node)
+        workflow.add_node("intent_router", intent_router_node)
+        workflow.add_node("stream_output", stream_output_node)
+        workflow.add_node("checkpoint_save", checkpoint_save_node)
+        workflow.add_node("memory_manager", memory_manager_node)
+
+        # 错误处理节点（仅用于异常处理，不作为路由目标）
+        workflow.add_node("error_handler", error_handler_node)
+
+        # Sub Graph 节点
+        workflow.add_node("requirement_graph", requirement_graph)
+        workflow.add_node("supplier_graph", supplier_graph)
+        workflow.add_node("three_way_match_graph", three_way_match_graph)
+
+        # 定义边
+        workflow.add_edge(START, "session_check")
+        workflow.add_edge("session_check", "login_check")
+        workflow.add_edge("login_check", "intent_router")
+
+        # 条件路由：已知意图 → Sub Graph，未知意图 → stream_output（友好提示）
+        workflow.add_conditional_edges(
+            "intent_router",
+            route_intent,
+            {
+                "requirement": "requirement_graph",
+                "supplier": "supplier_graph",
+                "three_way_match": "three_way_match_graph",
+                "unknown": "stream_output",
+                "__error__": "error_handler",
+            },
+        )
+
+        # Sub Graph 完成后 → 流式输出 → Checkpoint → Memory → 结束
+        workflow.add_edge("requirement_graph", "stream_output")
+        workflow.add_edge("supplier_graph", "stream_output")
+        workflow.add_edge("three_way_match_graph", "stream_output")
+        workflow.add_edge("stream_output", "checkpoint_save")
+        workflow.add_edge("checkpoint_save", "memory_manager")
+        workflow.add_edge("memory_manager", END)
+
+        # 错误处理节点 → 结束
+        workflow.add_edge("error_handler", END)
+
+        saver = create_redis_saver(ttl=3600)
+        compiled_graph = workflow.compile(checkpointer=saver)
+
+        logger.info("Main Graph 编译完成")
+        return compiled_graph
+
+    async def stream(
+        self,
+        user_input: str,
+        session_id: str,
+        user_id: str,
+        tenant_id: str = "default",
+    ) -> AsyncGenerator[Dict[str, Any], None]:
+        """流式调用 Main Graph
+
+        Args:
+            user_input: 用户输入文本
+            session_id: 会话 ID
+            user_id: 用户 ID
+            tenant_id: 租户 ID
+
+        Yields:
+            LangGraph streaming events (v2 format)
+        """
+        initial_state: MainGraphState = {
+            "session_id": session_id,
+            "user_id": str(user_id),
+            "tenant_id": str(tenant_id),
+            "messages": [HumanMessage(content=user_input)],
+            "intent": "",
+            "intent_confidence": 0.0,
+            "stream_buffer": [],
+            "stream_output": "",
+            "checkpoint_id": "",
+            "last_node": "",
+            "memory_context": {},
+            "error_code": "",
+            "error_message": "",
+            "business_context": {},
+            "mcp_results": [],
+            "retry_count": 0,
+            "max_retries": 3,
+            "current_node": "",
+            "node_results": {},
+        }
+
+        config = {
+            "configurable": {
+                "thread_id": session_id,
+                "checkpoint_ns": f"tenant_{tenant_id}",
+            }
+        }
+
+        async for event in self.main_graph.astream_events(
+            initial_state,
+            config=config,
+            version="v2",
+        ):
+            yield event
+
+
+# 全局单例
+graph_manager = GraphManager()

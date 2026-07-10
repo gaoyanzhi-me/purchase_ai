@@ -1,0 +1,172 @@
+import { ref, onUnmounted } from 'vue'
+
+type SSEConnectionState = 'idle' | 'connecting' | 'connected' | 'error' | 'disconnected'
+
+interface RetryConfig {
+  maxRetries: number
+  retryDelay: number
+  retryBackoffMultiplier: number
+  maxRetryDelay: number
+}
+
+const DEFAULT_RETRY_CONFIG: RetryConfig = {
+  maxRetries: 3,
+  retryDelay: 1000,
+  retryBackoffMultiplier: 2,
+  maxRetryDelay: 10000,
+}
+
+export function useSSE() {
+  const isStreaming = ref(false)
+  const content = ref('')
+  const error = ref<string | null>(null)
+  const connectionState = ref<SSEConnectionState>('idle')
+
+  let abortController: AbortController | null = null
+  let retryCount = 0
+
+  async function startStream(
+    url: string,
+    body: Record<string, unknown>,
+    token: string
+  ): Promise<void> {
+    // Abort any existing stream
+    if (abortController) {
+      abortController.abort()
+    }
+
+    isStreaming.value = true
+    content.value = ''
+    error.value = null
+    connectionState.value = 'connecting'
+    retryCount = 0
+
+    abortController = new AbortController()
+
+    try {
+      await connect(url, body, token)
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        connectionState.value = 'disconnected'
+        return
+      }
+      const message = err instanceof Error ? err.message : '连接失败'
+      error.value = message
+      connectionState.value = 'error'
+      isStreaming.value = false
+    }
+  }
+
+  async function connect(
+    url: string,
+    body: Record<string, unknown>,
+    token: string
+  ): Promise<void> {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'text/event-stream',
+      },
+      body: JSON.stringify(body),
+      signal: abortController!.signal,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    connectionState.value = 'connected'
+
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let currentEvent = ''
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+
+        if (done) {
+          connectionState.value = 'disconnected'
+          break
+        }
+
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+
+        for (const line of lines) {
+          // Empty line indicates end of event
+          if (line === '') {
+            continue
+          }
+
+          if (line.startsWith('event: ')) {
+            currentEvent = line.slice(7).trim()
+          } else if (line.startsWith('data: ')) {
+            const dataStr = line.slice(6)
+            try {
+              const data = JSON.parse(dataStr)
+              handleEvent(currentEvent as string, data)
+            } catch {
+              // JSON parse failure, skip this event
+              console.warn('[SSE] JSON parse error:', dataStr)
+            }
+          }
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        connectionState.value = 'disconnected'
+        return
+      }
+      throw err
+    } finally {
+      reader.releaseLock()
+    }
+
+    isStreaming.value = false
+    retryCount = 0
+  }
+
+  function handleEvent(eventType: string, data: Record<string, unknown>): void {
+    switch (eventType) {
+      case 'token':
+        // Use data.content for token events (aligning with backend streaming_config.py)
+        content.value += (data.content as string) || ''
+        break
+      case 'error':
+        error.value = data.message as string
+        isStreaming.value = false
+        break
+      case 'done':
+        isStreaming.value = false
+        connectionState.value = 'disconnected'
+        break
+    }
+  }
+
+  function abort(): void {
+    if (abortController) {
+      abortController.abort()
+      abortController = null
+    }
+    isStreaming.value = false
+    connectionState.value = 'disconnected'
+  }
+
+  onUnmounted(() => {
+    abort()
+  })
+
+  return {
+    isStreaming,
+    content,
+    error,
+    connectionState,
+    startStream,
+    abort,
+  }
+}

@@ -1,0 +1,27 @@
+# backend/model/__init__.py
+"""ORM 模型包"""
+
+from backend.model.base import Base, TimestampMixin
+from backend.model.user import User
+from backend.model.conversation_memory import ConversationMemory
+from backend.model.login_log import LoginLog
+from backend.model.purchase_order import PurchaseOrder, PurchaseOrderItem
+from backend.model.contract import Contract
+from backend.model.invoice import Invoice
+from backend.model.supplier import (
+    Supplier, SupplierQualification, SupplierQuotation,
+    SupplierDeliveryRecord, SupplierQualityMetric,
+)
+from backend.model.inventory import Stock, StockTransaction
+from backend.model.budget import Budget, BudgetTransaction
+
+__all__ = [
+    "Base", "TimestampMixin",
+    "User", "ConversationMemory", "LoginLog",
+    "PurchaseOrder", "PurchaseOrderItem",
+    "Contract", "Invoice",
+    "Supplier", "SupplierQualification", "SupplierQuotation",
+    "SupplierDeliveryRecord", "SupplierQualityMetric",
+    "Stock", "StockTransaction",
+    "Budget", "BudgetTransaction",
+]

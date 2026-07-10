@@ -1,51 +1,40 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.editable/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual Environment
+dist/
+build/
 .venv/
 venv/
 env/
 
-# Environment variables
+# Environment
 .env
+!.env.example
 
-# IDE - JetBrains (PyCharm, etc.)
+# IDE
 .idea/
-
-# WorkBuddy
-.workbuddy/
-
-# OS files
-.DS_Store
-Thumbs.db
+.vscode/
 *.swp
 *.swo
 
-# Testing
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.hypothesis/
+# Logs
+logs/
+*.log
 
-# Documentation build
-docs/_build/
+# Node
+node_modules/
+frontend/dist/
+
+# Docker
+docker/data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# uv
+uv.lock
 
 .claude/
+.workbuddy/

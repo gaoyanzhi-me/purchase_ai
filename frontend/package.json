@@ -1,0 +1,30 @@
+{
+  "name": "purchase-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "vue": "^3.4",
+    "vue-router": "^4.3",
+    "pinia": "^2.1",
+    "element-plus": "^2.7",
+    "@element-plus/icons-vue": "^2.3",
+    "axios": "^1.7",
+    "sass": "^1.77",
+    "markdown-it": "^14.0",
+    "@vueuse/core": "^10.7",
+    "uuid": "^9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4",
+    "vite": "^5.2",
+    "@vitejs/plugin-vue": "^5.0",
+    "vue-tsc": "^2.0",
+    "@types/uuid": "^9.0"
+  }
+}
