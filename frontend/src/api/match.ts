@@ -1,0 +1,82 @@
+import api from './index'
+
+export interface MatchBatchItem {
+  id: number
+  batch_no: string
+  status: string
+  match_level: string
+  overall_score: number
+  report_url: string
+  created_at: string
+}
+
+export interface MatchHistoryResponse {
+  items: MatchBatchItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface MatchDocument {
+  file_name: string
+  doc_no: string
+  doc_date: string
+  supplier_name: string
+  total_amount: number
+  total_quantity: number
+  extracted_fields: Record<string, unknown>
+}
+
+export interface MatchDiscrepancy {
+  dimension: string
+  severity: string
+  description: string
+  detail: string
+}
+
+export interface MatchDetailResponse {
+  batch_no: string
+  status: string
+  match_level: string
+  severity: string
+  overall_score: number
+  report_url: string
+  documents: Record<string, MatchDocument>
+  discrepancies: MatchDiscrepancy[]
+  created_at: string
+}
+
+export interface MatchUploadResult {
+  batch_no: string
+  status: string
+  match_level: string
+  severity: string
+  overall_score: number
+  discrepancy_count: number
+  report_url: string
+  suggested_actions: string[]
+}
+
+export function getMatchHistoryApi(page = 1, pageSize = 20): Promise<MatchHistoryResponse> {
+  return api.get('/match/history', { params: { page, page_size: pageSize } })
+}
+
+export function getMatchDetailApi(batchNo: string): Promise<MatchDetailResponse> {
+  return api.get(`/match/detail/${batchNo}`)
+}
+
+export function uploadMatchFilesApi(
+  poFile: File,
+  receiptFile: File,
+  invoiceFile: File
+): Promise<MatchUploadResult> {
+  const formData = new FormData()
+  formData.append('po_file', poFile)
+  formData.append('receipt_file', receiptFile)
+  formData.append('invoice_file', invoiceFile)
+
+  return api.post('/match/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  })
+}

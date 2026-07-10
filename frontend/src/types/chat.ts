@@ -42,9 +42,13 @@ export type IntentType = 'requirement' | 'supplier' | 'three_way_match' | 'unkno
 export interface ChatSession {
   session_id: string
   title: string
+  status?: string
   message_count: number
+  last_message?: string
+  last_message_at?: string
   created_at: string
-  last_active_at: string
+  updated_at?: string
+  last_active_at?: string
 }
 
 export interface ChatStreamRequest {

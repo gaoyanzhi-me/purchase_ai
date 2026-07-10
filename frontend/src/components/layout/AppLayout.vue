@@ -1,47 +1,68 @@
 <template>
   <div class="app-layout">
     <el-container style="height: 100vh">
+      <!-- 侧边栏 -->
       <el-aside width="260px" class="app-sidebar">
+        <!-- Logo -->
         <div class="sidebar-header">
           <div class="sidebar-logo">
             <span class="logo-icon">采</span>
           </div>
           <h3>采购智能 AI Agent</h3>
         </div>
-        <div class="sidebar-new-chat">
-          <el-button type="primary" :icon="Plus" class="new-chat-btn" @click="createNewChat">
-            新建对话
-          </el-button>
-        </div>
-        <div class="sidebar-section-title">会话历史</div>
-        <el-scrollbar class="session-list">
-          <div
-            v-for="session in chatSessions"
-            :key="session.id"
-            :class="['session-item', { active: currentSession === session.id }]"
-            @click="selectSession(session.id)"
+
+        <!-- 导航菜单 -->
+        <div class="sidebar-nav">
+          <router-link
+            v-for="item in navItems"
+            :key="item.path"
+            :to="item.path"
+            :class="['nav-item', { active: isActive(item.path) }]"
           >
-            <div class="session-title">{{ session.title }}</div>
-            <div class="session-time">{{ session.time }}</div>
-          </div>
-        </el-scrollbar>
+            <el-icon><component :is="item.icon" /></el-icon>
+            <span>{{ item.label }}</span>
+          </router-link>
+        </div>
+
+        <div class="sidebar-divider" />
+
+        <!-- 会话列表（仅在聊天页显示） -->
+        <SessionList
+          v-if="showSessionList"
+          :sessions="sessionStore.sessions"
+          :current-session-id="sessionStore.currentSessionId"
+          :loading="sessionLoading"
+          @new-session="handleNewSession"
+          @select-session="handleSelectSession"
+          @delete-session="handleDeleteSession"
+          @refresh="loadSessions"
+        />
+
+        <!-- 底部用户 -->
         <div class="sidebar-footer">
           <div class="sidebar-user">
             <el-avatar :size="32" icon="User" />
-            <span class="username">{{ authStore.user?.username || '用户' }}</span>
+            <div class="user-text">
+              <span class="username">{{ authStore.user?.username || '用户' }}</span>
+              <span class="user-role">采购专员</span>
+            </div>
           </div>
-          <el-button text type="info" size="small" @click="handleLogout">退出</el-button>
+          <el-button text type="info" size="small" @click="handleLogout">
+            <el-icon><SwitchButton /></el-icon>
+          </el-button>
         </div>
       </el-aside>
+
+      <!-- 主内容区 -->
       <el-container>
         <el-header class="app-header">
           <div class="header-left">
-            <span class="header-title">采购智能 AI Agent</span>
+            <span class="header-title">{{ currentPageTitle }}</span>
           </div>
           <div class="header-right">
             <el-dropdown @command="handleCommand">
               <span class="user-info">
-                <el-avatar :size="32" icon="User" />
+                <el-avatar :size="28" icon="User" />
                 <span class="username">{{ authStore.user?.username || '用户' }}</span>
               </span>
               <template #dropdown>
@@ -53,7 +74,7 @@
           </div>
         </el-header>
         <el-main class="app-main">
-          <slot />
+          <router-view />
         </el-main>
       </el-container>
     </el-container>
@@ -61,30 +82,85 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Plus, ChatDotSquare } from '@element-plus/icons-vue'
+import {
+  ChatDotSquare, Document, UserFilled, Files, SwitchButton,
+} from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
+import SessionList from '@/components/chat/SessionList.vue'
+import { listSessionsApi, deleteSessionApi } from '@/api/session'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const sessionStore = useChatStore()
+const sessionLoading = ref(false)
 
-const currentRoute = computed(() => route.path)
+const navItems = [
+  { path: '/chat', label: 'AI 对话', icon: 'ChatDotSquare' },
+  { path: '/requirement', label: '需求分析', icon: 'Document' },
+  { path: '/supplier', label: '供应商评估', icon: 'UserFilled' },
+  { path: '/match', label: '三单匹配', icon: 'Files' },
+]
 
-const currentSession = ref('1')
-const chatSessions = ref([
-  { id: '1', title: 'Q3 办公用品采购', time: '10:35' },
-  { id: '2', title: '供应商评估：打印机供应商', time: '昨天' },
-  { id: '3', title: '三单匹配核对', time: '7月8日' },
-])
+const showSessionList = computed(() => route.path === '/chat')
 
-function createNewChat() {
-  currentSession.value = ''
+const currentPageTitle = computed(() => {
+  const item = navItems.find(n => n.path === route.path)
+  return item?.label || '采购智能 AI Agent'
+})
+
+function isActive(path: string): boolean {
+  return route.path === path
 }
 
-function selectSession(id: string) {
-  currentSession.value = id
+async function loadSessions() {
+  sessionLoading.value = true
+  try {
+    const res = await listSessionsApi()
+    sessionStore.sessions = res.items.map(item => ({
+      session_id: item.session_id,
+      title: item.title || '新对话',
+      message_count: item.message_count || 0,
+      last_message: item.last_message || '',
+      created_at: item.created_at || '',
+      last_active_at: item.last_message_at || item.updated_at || '',
+    }))
+  } catch (err) {
+    // Silent fail on session load
+  } finally {
+    sessionLoading.value = false
+  }
+}
+
+function handleNewSession() {
+  sessionStore.createNewSession()
+  router.push('/chat')
+}
+
+function handleSelectSession(sessionId: string) {
+  sessionStore.switchSession(sessionId)
+}
+
+async function handleDeleteSession(sessionId: string) {
+  try {
+    await ElMessageBox.confirm('确定删除该会话？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await deleteSessionApi(sessionId)
+    sessionStore.sessions = sessionStore.sessions.filter(s => s.session_id !== sessionId)
+    if (sessionStore.currentSessionId === sessionId) {
+      sessionStore.createNewSession()
+    }
+    ElMessage.success('会话已删除')
+  } catch {
+    // Cancelled
+  }
 }
 
 async function handleLogout() {
@@ -92,11 +168,13 @@ async function handleLogout() {
   router.push('/login')
 }
 
-async function handleCommand(command: string) {
-  if (command === 'logout') {
-    await handleLogout()
-  }
+function handleCommand(command: string) {
+  if (command === 'logout') handleLogout()
 }
+
+onMounted(() => {
+  loadSessions()
+})
 </script>
 
 <style scoped lang="scss">
@@ -105,7 +183,7 @@ async function handleCommand(command: string) {
 }
 
 .app-sidebar {
-  background-color: #ffffff;
+  background: #fff;
   border-right: 1px solid #e5e7eb;
   display: flex;
   flex-direction: column;
@@ -122,13 +200,10 @@ async function handleCommand(command: string) {
   flex-shrink: 0;
 
   .sidebar-logo {
-    width: 32px;
-    height: 32px;
+    width: 32px; height: 32px;
     border-radius: 8px;
-    background-color: #014db2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    background: #014db2;
+    display: flex; align-items: center; justify-content: center;
   }
 
   .logo-icon {
@@ -139,66 +214,49 @@ async function handleCommand(command: string) {
 
   h3 {
     color: #0a1628;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     margin: 0;
     white-space: nowrap;
   }
 }
 
-.sidebar-new-chat {
-  padding: 16px;
+.sidebar-nav {
+  padding: 12px 8px;
   flex-shrink: 0;
-
-  .new-chat-btn {
-    width: 100%;
-    border-radius: 8px;
-  }
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.sidebar-section-title {
-  padding: 0 16px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #9ca3af;
-}
-
-.session-list {
-  flex: 1;
-  padding: 0 12px;
-  overflow-y: auto;
-}
-
-.session-item {
-  padding: 12px 14px;
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: 8px;
-  margin-bottom: 4px;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
+  text-decoration: none;
+  color: #6b7280;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s;
 
   &:hover {
-    background-color: #f3f4f6;
+    background: #f3f4f6;
+    color: #374151;
   }
 
   &.active {
-    background-color: #eff6ff;
+    background: #eff6ff;
+    color: #014db2;
   }
+}
 
-  .session-title {
-    font-size: 14px;
-    font-weight: 500;
-    color: #0a1628;
-    line-height: 1.4;
-    margin-bottom: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .session-time {
-    font-size: 12px;
-    color: #6b7280;
-  }
+.sidebar-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 4px 12px;
+  flex-shrink: 0;
 }
 
 .sidebar-footer {
@@ -216,9 +274,20 @@ async function handleCommand(command: string) {
     gap: 10px;
   }
 
-  .username {
-    font-size: 14px;
-    color: #0a1628;
+  .user-text {
+    display: flex;
+    flex-direction: column;
+
+    .username {
+      font-size: 14px;
+      color: #0a1628;
+      font-weight: 500;
+    }
+
+    .user-role {
+      font-size: 11px;
+      color: #9ca3af;
+    }
   }
 }
 

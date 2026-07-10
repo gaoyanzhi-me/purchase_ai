@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { ChatMessage, ChatSession, IntentType, BusinessCard, ToolCallInfo, GraphNodeInfo } from '@/types/chat'
+import type { ChatMessage, ChatSession, IntentType, ToolCallInfo, GraphNodeInfo } from '@/types/chat'
 
 export const useChatStore = defineStore('chat', () => {
   const currentSessionId = ref<string>('')
@@ -17,13 +17,6 @@ export const useChatStore = defineStore('chat', () => {
 
   const canSend = computed(() => inputMessage.value.trim().length > 0 && !isStreaming.value)
   const messageCount = computed(() => messages.value.length)
-  const lastAssistantMessage = computed(() => {
-    const msgs = messages.value
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role === 'assistant') return msgs[i]
-    }
-    return null
-  })
   const isConversationEmpty = computed(() => messages.value.length === 0)
 
   function sendUserMessage(content: string): ChatMessage {
@@ -64,15 +57,23 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  function handleSSEEvent(event: string, data: Record<string, unknown>) {
-    switch (event) {
+  function handleSSEEvent(eventType: string, data: Record<string, unknown>) {
+    switch (eventType) {
       case 'token':
         appendStreamingContent(data.content as string || '')
+        break
+      case 'session':
+        if (data.session_id) {
+          currentSessionId.value = data.session_id as string
+        }
+        break
+      case 'intent':
+        currentIntent.value = (data.intent as IntentType) || 'unknown'
         break
       case 'tool_call':
         toolCalls.value.push({
           tool: data.tool as string,
-          params: data.params as Record<string, unknown>,
+          params: data.params as Record<string, unknown> || {},
           status: 'running',
         })
         break
@@ -83,14 +84,23 @@ export const useChatStore = defineStore('chat', () => {
           last.status = 'completed'
         }
         break
-      case 'graph_node':
+      case 'node_start':
         graphNodes.value.push({
           node: data.node as string,
-          status: data.status as 'started' | 'completed' | 'error',
+          status: 'started',
         })
         break
+      case 'node_end':
+        graphNodes.value.push({
+          node: data.node as string,
+          status: 'completed',
+        })
+        break
+      case 'report_file':
+        // PDF report generated
+        break
       case 'error':
-        console.error('[SSE Error]', data.message)
+        console.error('[Chat Error]', data.message)
         break
       case 'done':
         finalizeStreaming(data)
@@ -114,29 +124,36 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function createNewSession(title?: string) {
-    currentSessionId.value = generateId()
+    currentSessionId.value = ''
     messages.value = []
     isStreaming.value = false
     streamingContent.value = ''
     currentIntent.value = null
     businessData.value = {}
+    toolCalls.value = []
+    graphNodes.value = []
   }
 
   function switchSession(sessionId: string) {
     currentSessionId.value = sessionId
+    // Messages will be loaded when the session page activates
   }
 
   function clearMessages() {
     messages.value = []
   }
 
+  function loadMessages(msgs: ChatMessage[]) {
+    messages.value = msgs
+  }
+
   return {
     currentSessionId, sessions, messages, isStreaming, streamingContent,
     currentIntent, businessData, toolCalls, graphNodes, inputMessage, attachments,
-    canSend, messageCount, lastAssistantMessage, isConversationEmpty,
+    canSend, messageCount, isConversationEmpty,
     sendUserMessage, createAssistantPlaceholder, startStreaming, appendStreamingContent,
     handleSSEEvent, finalizeStreaming, setIntent, setBusinessData,
-    createNewSession, switchSession, clearMessages,
+    createNewSession, switchSession, clearMessages, loadMessages,
   }
 })
 

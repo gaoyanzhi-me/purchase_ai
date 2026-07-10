@@ -88,13 +88,15 @@ class ChatService:
                 event["session_id"] = session_id
             yield event
 
-        # 5. 保存记忆
+        # 5. 保存记忆（用户消息 + AI 回复摘要）
         try:
             await self._save_memory(
                 session_id=session_id,
                 user_id=user_id,
                 user_message=message,
             )
+            # 更新会话元数据
+            await self._update_session_meta(session_id, message)
         except Exception as e:
             logger.warning(f"对话记忆保存失败（非致命）: {e}")
 
@@ -196,6 +198,19 @@ class ChatService:
             if kw in text:
                 keywords.append(kw)
         return keywords[:5]
+
+    async def _update_session_meta(self, session_id: str, message: str) -> None:
+        """更新会话元数据（消息数 + 最后消息 + 活跃时间）"""
+        try:
+            from backend.core.database import AsyncSessionLocal
+            from backend.repository.session_repo import SessionRepo
+
+            async with AsyncSessionLocal() as db:
+                repo = SessionRepo(db)
+                await repo.update_last_message(session_id, message, 1)
+                await db.commit()
+        except Exception as e:
+            logger.warning(f"会话元数据更新失败: {e}")
 
 
 # 全局单例

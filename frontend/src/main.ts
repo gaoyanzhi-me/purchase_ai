@@ -18,7 +18,7 @@ const pinia = createPinia()
 app.use(pinia)
 
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+app.use(ElementPlus, { locale: zhCn as any })
 
 app.config.errorHandler = (err, instance, info) => {
   console.error('[Global Error]', err, info)

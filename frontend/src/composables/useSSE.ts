@@ -2,20 +2,6 @@ import { ref, onUnmounted } from 'vue'
 
 type SSEConnectionState = 'idle' | 'connecting' | 'connected' | 'error' | 'disconnected'
 
-interface RetryConfig {
-  maxRetries: number
-  retryDelay: number
-  retryBackoffMultiplier: number
-  maxRetryDelay: number
-}
-
-const DEFAULT_RETRY_CONFIG: RetryConfig = {
-  maxRetries: 3,
-  retryDelay: 1000,
-  retryBackoffMultiplier: 2,
-  maxRetryDelay: 10000,
-}
-
 export function useSSE() {
   const isStreaming = ref(false)
   const content = ref('')
@@ -23,14 +9,34 @@ export function useSSE() {
   const connectionState = ref<SSEConnectionState>('idle')
 
   let abortController: AbortController | null = null
-  let retryCount = 0
+  const eventHandlers = new Map<string, Array<(data: Record<string, unknown>) => void>>()
+
+  /**
+   * Register a custom handler for a specific SSE event type
+   */
+  function on(eventType: string, handler: (data: Record<string, unknown>) => void) {
+    if (!eventHandlers.has(eventType)) {
+      eventHandlers.set(eventType, [])
+    }
+    eventHandlers.get(eventType)!.push(handler)
+  }
+
+  /**
+   * Remove a custom handler
+   */
+  function off(eventType: string, handler: (data: Record<string, unknown>) => void) {
+    const handlers = eventHandlers.get(eventType)
+    if (handlers) {
+      const idx = handlers.indexOf(handler)
+      if (idx >= 0) handlers.splice(idx, 1)
+    }
+  }
 
   async function startStream(
     url: string,
     body: Record<string, unknown>,
     token: string
   ): Promise<void> {
-    // Abort any existing stream
     if (abortController) {
       abortController.abort()
     }
@@ -39,7 +45,6 @@ export function useSSE() {
     content.value = ''
     error.value = null
     connectionState.value = 'connecting'
-    retryCount = 0
 
     abortController = new AbortController()
 
@@ -98,10 +103,7 @@ export function useSSE() {
         buffer = lines.pop() || ''
 
         for (const line of lines) {
-          // Empty line indicates end of event
-          if (line === '') {
-            continue
-          }
+          if (line === '') continue
 
           if (line.startsWith('event: ')) {
             currentEvent = line.slice(7).trim()
@@ -109,10 +111,9 @@ export function useSSE() {
             const dataStr = line.slice(6)
             try {
               const data = JSON.parse(dataStr)
-              handleEvent(currentEvent as string, data)
+              handleEvent(currentEvent, data)
             } catch {
-              // JSON parse failure, skip this event
-              console.warn('[SSE] JSON parse error:', dataStr)
+              // Non-JSON data, skip
             }
           }
         }
@@ -128,13 +129,11 @@ export function useSSE() {
     }
 
     isStreaming.value = false
-    retryCount = 0
   }
 
   function handleEvent(eventType: string, data: Record<string, unknown>): void {
     switch (eventType) {
       case 'token':
-        // Use data.content for token events (aligning with backend streaming_config.py)
         content.value += (data.content as string) || ''
         break
       case 'error':
@@ -145,6 +144,12 @@ export function useSSE() {
         isStreaming.value = false
         connectionState.value = 'disconnected'
         break
+    }
+
+    // Dispatch to custom handlers
+    const handlers = eventHandlers.get(eventType)
+    if (handlers) {
+      handlers.forEach(h => h(data))
     }
   }
 
@@ -168,5 +173,7 @@ export function useSSE() {
     connectionState,
     startStream,
     abort,
+    on,
+    off,
   }
 }
