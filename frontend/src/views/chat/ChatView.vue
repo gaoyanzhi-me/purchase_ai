@@ -3,6 +3,24 @@
     <div class="chat-view">
       <!-- 消息区 -->
       <div class="chat-messages" ref="messagesRef">
+        <!-- 最近记忆上下文 -->
+        <div v-if="recentMemories.length > 0" class="memory-context">
+          <div class="memory-header">
+            <el-icon :size="14"><Clock /></el-icon>
+            <span>最近对话</span>
+          </div>
+          <div class="memory-list">
+            <div
+              v-for="(mem, idx) in recentMemories"
+              :key="mem.session_id || idx"
+              class="memory-item"
+            >
+              <span class="memory-dot" />
+              <span class="memory-summary">{{ mem.summary }}</span>
+            </div>
+          </div>
+        </div>
+
         <div v-if="messages.length === 0" class="chat-empty">
           <div class="empty-icon">
             <el-icon :size="28"><ChatDotSquare /></el-icon>
@@ -50,26 +68,34 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted } from 'vue'
-import { ChatDotSquare, Document, UserFilled, Files } from '@element-plus/icons-vue'
+import { ChatDotSquare, Document, UserFilled, Files, Clock } from '@element-plus/icons-vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import MessageBubble from '@/components/chat/MessageBubble.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
-import type { ChatMessage, ToolCallInfo } from '@/types/chat'
+import type { ChatMessage, ToolCallInfo, RecentMemory } from '@/types/chat'
 import { createSessionApi } from '@/api/session'
 
 const authStore = useAuthStore()
 const chatStore = useChatStore()
-const { isStreaming, content, error: sseError, startStream } = useSSE()
+const { isStreaming, content, error: sseError, startStream, on: onSSE } = useSSE()
 
 const messagesRef = ref<HTMLElement>()
 const bottomRef = ref<HTMLElement>()
 
 const messages = ref<ChatMessage[]>([])
 const toolCalls = ref<ToolCallInfo[]>([])
+const recentMemories = ref<RecentMemory[]>([])
 let lastAssistantIdx = -1
+
+// 注册 memory_context SSE 事件处理
+onSSE('memory_context', (data: Record<string, unknown>) => {
+  if (data.memories && Array.isArray(data.memories)) {
+    recentMemories.value = data.memories as RecentMemory[]
+  }
+})
 
 const suggestions = [
   { icon: 'Document', label: '帮我分析采购办公电脑的需求', text: '我需要采购 50 台办公电脑，预算 30 万，要求下个月到货' },
@@ -110,6 +136,9 @@ function sendQuickMessage(text: string) {
 
 async function handleSend(message: string, fileIds: string[]) {
   if (isStreaming.value) return
+
+  // 开始对话后收起记忆卡片
+  recentMemories.value = []
 
   const msgText = message || '请帮我分析上传的文件'
   const userMsg: ChatMessage = {
@@ -241,6 +270,57 @@ function retryLastMessage() {
       background: #eff6ff;
       color: #014db2;
     }
+  }
+}
+
+.memory-context {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  background: #f0f7ff;
+  border: 1px solid #d0e3f7;
+  border-radius: 10px;
+  max-width: 640px;
+  align-self: center;
+  width: 100%;
+
+  .memory-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #014db2;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  .memory-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .memory-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    color: #4b5563;
+    line-height: 1.5;
+  }
+
+  .memory-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #93c5fd;
+    margin-top: 7px;
+    flex-shrink: 0;
+  }
+
+  .memory-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 </style>

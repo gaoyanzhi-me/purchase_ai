@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_db, get_current_user
-from backend.core.exceptions import ErrorCodes
+from backend.core.error_codes import ErrorCodes
 from backend.core.response import ApiResponse, success_response, error_response
 from backend.dto.session import (
     SessionCreateRequest,

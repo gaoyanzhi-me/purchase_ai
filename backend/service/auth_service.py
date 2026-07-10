@@ -6,7 +6,8 @@ from typing import Optional
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.exceptions import AuthException, ErrorCodes
+from backend.core.exceptions import AuthException
+from backend.core.error_codes import ErrorCodes
 from backend.core.security import (
     verify_password,
     create_access_token,

@@ -2,7 +2,8 @@
 
 import pytest
 
-from backend.core.exceptions import AuthException, ErrorCodes
+from backend.core.exceptions import AuthException
+from backend.core.error_codes import ErrorCodes
 from backend.core.security import hash_password
 from backend.dto.auth import LoginRequest
 from backend.model.user import User

@@ -39,6 +39,13 @@ export interface SSEEvent {
 
 export type IntentType = 'requirement' | 'supplier' | 'three_way_match' | 'unknown'
 
+export interface RecentMemory {
+  session_id: string
+  summary: string
+  keywords: string
+  created_at: string
+}
+
 export interface ChatSession {
   session_id: string
   title: string

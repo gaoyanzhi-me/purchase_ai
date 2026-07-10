@@ -122,7 +122,7 @@ class GraphManager:
             "stream_output": "",
             "checkpoint_ref": "",
             "last_node": "",
-            "memory_context": {},
+            "memory_context": business_context.get("recent_memories", []),
             "error_code": "",
             "error_message": "",
             "business_context": business_context,

@@ -6,7 +6,8 @@ from fastapi import Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.database import AsyncSessionLocal
-from backend.core.exceptions import AuthException, ErrorCodes
+from backend.core.exceptions import AuthException
+from backend.core.error_codes import ErrorCodes
 from backend.core.security import decode_access_token
 
 

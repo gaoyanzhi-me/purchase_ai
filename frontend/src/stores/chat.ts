@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { ChatMessage, ChatSession, IntentType, ToolCallInfo, GraphNodeInfo } from '@/types/chat'
+import type { ChatMessage, ChatSession, IntentType, ToolCallInfo, GraphNodeInfo, RecentMemory } from '@/types/chat'
 
 export const useChatStore = defineStore('chat', () => {
   const currentSessionId = ref<string>('')
@@ -14,6 +14,7 @@ export const useChatStore = defineStore('chat', () => {
   const graphNodes = ref<GraphNodeInfo[]>([])
   const inputMessage = ref('')
   const attachments = ref<string[]>([])
+  const recentMemories = ref<RecentMemory[]>([])
 
   const canSend = computed(() => inputMessage.value.trim().length > 0 && !isStreaming.value)
   const messageCount = computed(() => messages.value.length)
@@ -99,6 +100,11 @@ export const useChatStore = defineStore('chat', () => {
       case 'report_file':
         // PDF report generated
         break
+      case 'memory_context':
+        if (data.memories && Array.isArray(data.memories)) {
+          recentMemories.value = data.memories as RecentMemory[]
+        }
+        break
       case 'error':
         console.error('[Chat Error]', data.message)
         break
@@ -132,6 +138,7 @@ export const useChatStore = defineStore('chat', () => {
     businessData.value = {}
     toolCalls.value = []
     graphNodes.value = []
+    recentMemories.value = []
   }
 
   function switchSession(sessionId: string) {
@@ -150,7 +157,7 @@ export const useChatStore = defineStore('chat', () => {
   return {
     currentSessionId, sessions, messages, isStreaming, streamingContent,
     currentIntent, businessData, toolCalls, graphNodes, inputMessage, attachments,
-    canSend, messageCount, isConversationEmpty,
+    recentMemories, canSend, messageCount, isConversationEmpty,
     sendUserMessage, createAssistantPlaceholder, startStreaming, appendStreamingContent,
     handleSSEEvent, finalizeStreaming, setIntent, setBusinessData,
     createNewSession, switchSession, clearMessages, loadMessages,

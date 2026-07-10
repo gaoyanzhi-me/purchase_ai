@@ -7,7 +7,7 @@ from typing import AsyncGenerator, Dict, Any
 from langchain_core.messages import HumanMessage
 from loguru import logger
 
-from backend.core.exceptions import ErrorCodes
+from backend.core.error_codes import ErrorCodes
 from backend.graph.manager.graph_manager import graph_manager
 from backend.graph.state import MainGraphState
 
@@ -59,6 +59,14 @@ class GraphService:
             "session_id": session_id,
             "status": "active",
         }
+
+        # 1.5 发送记忆上下文事件（最近对话记忆）
+        recent_memories = (business_context or {}).get("recent_memories", [])
+        if recent_memories:
+            yield {
+                "type": "memory_context",
+                "memories": recent_memories,
+            }
 
         try:
             # 2. 流式执行图
@@ -171,6 +179,7 @@ class GraphService:
         session_id: str,
         user_id: str,
         tenant_id: str = "default",
+        recent_memories: list = None,
     ) -> MainGraphState:
         """构建初始图状态（用于非流式调用）"""
 
@@ -185,7 +194,7 @@ class GraphService:
             "stream_output": "",
             "checkpoint_ref": "",
             "last_node": "",
-            "memory_context": {},
+            "memory_context": recent_memories or [],
             "error_code": "",
             "error_message": "",
             "business_context": {},

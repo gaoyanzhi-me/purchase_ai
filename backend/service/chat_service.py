@@ -8,7 +8,9 @@ from typing import AsyncGenerator, Dict, Any, List
 from loguru import logger
 
 from backend.core.database import AsyncSessionLocal
-from backend.core.exceptions import ValidationException, ErrorCodes
+from backend.core.exceptions import ValidationException
+from backend.core.error_codes import ErrorCodes
+from backend.graph.memory.memory_manager import GraphMemoryManager
 from backend.model.conversation_memory import ConversationMemory
 from backend.repository.conversation_memory_repo import ConversationMemoryRepo
 from backend.repository.session_repo import SessionRepo
@@ -67,7 +69,7 @@ class ChatService:
         if len(message) > 10000:
             raise ValidationException(ErrorCodes.PARAM_INVALID, "消息长度不能超过 10000 字符")
 
-        # 3. 构建业务上下文（文件路径 + 指定意图）
+        # 3. 构建业务上下文（文件路径 + 指定意图 + 最近记忆）
         business_context = {}
         if file_ids:
             file_paths = self._resolve_file_ids(file_ids)
@@ -76,10 +78,18 @@ class ChatService:
         if intent:
             business_context["intent"] = intent
 
+        # 3.5 加载最近对话记忆（对话开头取最近 5 条）
+        recent_memories = await self._load_recent_memories(user_id)
+        if recent_memories:
+            business_context["recent_memories"] = recent_memories
+            logger.debug(
+                f"加载最近记忆: user_id={user_id}, count={len(recent_memories)}"
+            )
+
         logger.info(
             f"对话开始: session_id={session_id}, user_id={user_id}, "
             f"message_len={len(message)}, files={len(file_ids or [])}, "
-            f"intent={intent or 'auto'}"
+            f"intent={intent or 'auto'}, memories={len(recent_memories)}"
         )
 
         # 4. 执行图流式调用
@@ -199,6 +209,31 @@ class ChatService:
             if kw in text:
                 keywords.append(kw)
         return keywords[:5]
+
+    async def _load_recent_memories(
+        self, user_id: str, limit: int = 5
+    ) -> list[dict]:
+        """加载用户最近 N 条对话记忆（用作对话上下文）
+
+        Args:
+            user_id: 用户 ID 字符串
+            limit: 最大返回条数
+
+        Returns:
+            [{"session_id": str, "summary": str, "keywords": str, "created_at": str}, ...]
+        """
+        if not user_id or not user_id.isdigit():
+            return []
+
+        try:
+            async with AsyncSessionLocal() as db:
+                manager = GraphMemoryManager(db)
+                return await manager.get_recent_context(
+                    user_id=int(user_id), limit=limit
+                )
+        except Exception as e:
+            logger.warning(f"加载最近记忆失败（非致命）: {e}")
+            return []
 
     async def _update_session_meta(self, session_id: str, message: str) -> None:
         """更新会话元数据（消息数 + 最后消息 + 活跃时间）"""
