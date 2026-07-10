@@ -1,0 +1,202 @@
+# backend/service/chat_service.py
+
+import os
+import uuid
+from typing import AsyncGenerator, Dict, Any, Optional, List
+from loguru import logger
+
+from backend.service.graph_service import graph_service
+from backend.core.exceptions import ValidationException, ErrorCodes
+from backend.settings import settings
+
+
+class ChatService:
+    """对话编排服务
+
+    职责：
+    - 会话管理（创建/恢复）
+    - 消息预处理
+    - 调用 GraphService 执行
+    - 保存对话记忆
+    """
+
+    def __init__(self):
+        self._graph_service = graph_service
+
+    def create_session_id(self) -> str:
+        """生成新的会话 ID"""
+        return f"sess_{uuid.uuid4().hex[:16]}"
+
+    async def stream_chat(
+        self,
+        message: str,
+        session_id: str = "",
+        user_id: str = "",
+        tenant_id: str = "default",
+        file_ids: List[str] = None,
+        intent: str = "",
+    ) -> AsyncGenerator[Dict[str, Any], None]:
+        """流式对话入口
+
+        Args:
+            message: 用户消息文本
+            session_id: 会话 ID，为空则新建
+            user_id: 用户 ID
+            tenant_id: 租户 ID
+            file_ids: 已上传文件的 ID 列表（文件已存于 upload_dir）
+            intent: 指定意图（可选）
+
+        Yields:
+            结构化事件字典
+        """
+        # 1. 会话管理
+        if not session_id:
+            session_id = self.create_session_id()
+            logger.info(f"创建新会话: session_id={session_id}")
+
+        # 2. 消息校验
+        message = message.strip()
+        if not message:
+            raise ValidationException(ErrorCodes.PARAM_INVALID, "消息不能为空")
+        if len(message) > 10000:
+            raise ValidationException(ErrorCodes.PARAM_INVALID, "消息长度不能超过 10000 字符")
+
+        # 3. 构建业务上下文（文件路径 + 指定意图）
+        business_context = {}
+        if file_ids:
+            file_paths = self._resolve_file_ids(file_ids)
+            if file_paths:
+                business_context.update(file_paths)
+        if intent:
+            business_context["intent"] = intent
+
+        logger.info(
+            f"对话开始: session_id={session_id}, user_id={user_id}, "
+            f"message_len={len(message)}, files={len(file_ids or [])}, "
+            f"intent={intent or 'auto'}"
+        )
+
+        # 4. 执行图流式调用
+        async for event in self._graph_service.execute_stream(
+            user_input=message,
+            session_id=session_id,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            business_context=business_context,
+        ):
+            if "session_id" not in event:
+                event["session_id"] = session_id
+            yield event
+
+        # 5. 保存记忆
+        try:
+            await self._save_memory(
+                session_id=session_id,
+                user_id=user_id,
+                user_message=message,
+            )
+        except Exception as e:
+            logger.warning(f"对话记忆保存失败（非致命）: {e}")
+
+        logger.info(f"对话结束: session_id={session_id}")
+
+    def _resolve_file_ids(self, file_ids: List[str]) -> Dict[str, str]:
+        """根据 file_id 构建文件路径映射
+
+        文件已上传到 MinIO，路径格式为 YYYY/MM/DD/{file_id}{ext}。
+        通过文件上传时返回的 file_path 来确定文档类型和路径。
+
+        Returns:
+            {"po_file_path": "2026/07/10/abc.pdf", ...}
+        """
+        # file_path 由上传 API 返回并保存在前端，格式为 MinIO 对象路径
+        # 这里简化处理：通过 file_id 无法直接反查路径，
+        # 前端应传递完整的 file_path 而非 file_id
+        # 作为过渡方案：尝试在 upload_dir 中查找
+        result = {}
+        for fid in file_ids:
+            # file_id 可能直接就是 MinIO 对象路径
+            # 如果包含 '/'，说明已经是完整路径
+            if "/" in fid:
+                # 已经是 MinIO 对象路径，直接使用
+                name_lower = fid.lower()
+                if any(kw in name_lower for kw in ["发票", "invoice", "inv"]):
+                    result["invoice_file_path"] = fid
+                elif any(kw in name_lower for kw in ["入库", "收货", "receipt", "rec", "仓"]):
+                    result["receipt_file_path"] = fid
+                elif any(kw in name_lower for kw in ["订单", "采购", "order", "po", "purchase"]):
+                    result["po_file_path"] = fid
+                else:
+                    # 未知类型，轮询分配
+                    for key in ["po_file_path", "receipt_file_path", "invoice_file_path"]:
+                        if key not in result:
+                            result[key] = fid
+                            break
+            else:
+                # 纯 file_id，尝试在本地 upload_dir 查找（过渡方案）
+                if os.path.isdir(settings.upload_dir):
+                    for filename in os.listdir(settings.upload_dir):
+                        if filename.startswith(fid):
+                            filepath = os.path.join(settings.upload_dir, filename)
+                            name_lower = filename.lower()
+
+                            if any(kw in name_lower for kw in ["发票", "invoice", "inv"]):
+                                result["invoice_file_path"] = filepath
+                            elif any(kw in name_lower for kw in ["入库", "收货", "receipt", "rec", "仓"]):
+                                result["receipt_file_path"] = filepath
+                            elif any(kw in name_lower for kw in ["订单", "采购", "order", "po", "purchase"]):
+                                result["po_file_path"] = filepath
+                            else:
+                                for key in ["po_file_path", "receipt_file_path", "invoice_file_path"]:
+                                    if key not in result:
+                                        result[key] = filepath
+                                        break
+                            break
+
+        logger.debug(f"File 映射: {result}")
+        return result
+
+    async def _save_memory(
+        self,
+        session_id: str,
+        user_id: str,
+        user_message: str,
+    ) -> None:
+        """保存对话记忆到数据库（异步非阻塞）"""
+        try:
+            from backend.core.database import AsyncSessionLocal
+            from backend.repository.conversation_memory_repo import ConversationMemoryRepo
+            from backend.model.conversation_memory import ConversationMemory
+            import json
+
+            async with AsyncSessionLocal() as db:
+                repo = ConversationMemoryRepo(db)
+                memory = ConversationMemory(
+                    session_id=session_id,
+                    user_id=int(user_id) if user_id.isdigit() else 0,
+                    role="user",
+                    content=user_message,
+                    summary=user_message[:200],
+                    keywords=json.dumps(self._extract_keywords(user_message)),
+                )
+                await repo.create(memory)
+                await db.commit()
+                logger.debug(f"对话记忆已保存: session_id={session_id}")
+        except Exception as e:
+            logger.warning(f"对话记忆保存异常: {e}")
+
+    def _extract_keywords(self, text: str) -> list:
+        """简单关键词提取"""
+        keywords = []
+        keyword_list = [
+            "采购", "需求", "供应商", "评估", "三单匹配", "发票",
+            "订单", "合同", "预算", "库存", "报价", "交付",
+        ]
+        for kw in keyword_list:
+            if kw in text:
+                keywords.append(kw)
+        return keywords[:5]
+
+
+# 全局单例
+chat_service = ChatService()

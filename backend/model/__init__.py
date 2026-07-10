@@ -14,6 +14,7 @@ from backend.model.supplier import (
 )
 from backend.model.inventory import Stock, StockTransaction
 from backend.model.budget import Budget, BudgetTransaction
+from backend.model.match_batch import MatchBatch, MatchDocument, MatchDiscrepancy
 
 __all__ = [
     "Base", "TimestampMixin",
@@ -24,4 +25,5 @@ __all__ = [
     "SupplierDeliveryRecord", "SupplierQualityMetric",
     "Stock", "StockTransaction",
     "Budget", "BudgetTransaction",
+    "MatchBatch", "MatchDocument", "MatchDiscrepancy",
 ]

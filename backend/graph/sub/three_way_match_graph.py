@@ -1,6 +1,7 @@
 # backend/graph/sub/three_way_match_graph.py
 
-from typing import TypedDict, Literal, Dict, Any, List
+import os
+from typing import TypedDict, Literal, Dict, Any, List, Optional
 from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
@@ -14,117 +15,230 @@ from backend.mcp.erp_mcp import (  # noqa: F401 — 触发注册
 
 class ThreeWayMatchState(SubGraphBaseState):
     """三单匹配 Graph State"""
-    # 文档标识符
+    # 文档标识符（通过 MCP 查库场景）
     po_id: str
     receipt_id: str
     invoice_id: str
+
+    # 文件路径（文件上传场景）— 三个文档各一个路径
+    po_file_path: str
+    receipt_file_path: str
+    invoice_file_path: str
+
+    # 文件解析结果（Qwen-VL 提取的字段）
+    po_parsed: Dict[str, Any]
+    receipt_parsed: Dict[str, Any]
+    invoice_parsed: Dict[str, Any]
+
     # MCP 查询结果
     purchase_order: Dict[str, Any]
     receipt_order: Dict[str, Any]
     invoice: Dict[str, Any]
+
     # 匹配结果
     match_result: Dict[str, Any]
     discrepancies: List[Dict[str, Any]]
     suggested_actions: List[str]
     formatted_output: str
 
+    # PDF 报告路径
+    report_file_path: str
+
 
 def create_three_way_match_graph() -> StateGraph:
-    """创建三单匹配 Sub Graph（3 节点：data_prepare / match_compare / report_generate）"""
+    """创建三单匹配 Sub Graph
+
+    节点流程：
+    - 有文件 → file_parse → data_prepare(选填) → match_compare → report_generate
+    - 无文件 → data_prepare → match_compare → report_generate
+    """
     workflow = StateGraph(ThreeWayMatchState)
 
+    workflow.add_node("file_parse", file_parse_node)
     workflow.add_node("data_prepare", data_prepare_node)
     workflow.add_node("match_compare", match_compare_node)
     workflow.add_node("report_generate", report_generate_node)
 
-    # START → data_prepare → (conditional) → match_compare → report_generate → END
-    workflow.add_edge(START, "data_prepare")
+    # START → 判断是否有文件 → file_parse 或 data_prepare
+    workflow.add_conditional_edges(
+        START,
+        route_start,
+        {"file_parse": "file_parse", "data_prepare": "data_prepare"},
+    )
+
+    # file_parse → data_prepare（补查 MCP 数据）或直接 match_compare
+    workflow.add_conditional_edges(
+        "file_parse",
+        route_after_file_parse,
+        {"data_prepare": "data_prepare", "match_compare": "match_compare", "end": END},
+    )
+
+    # data_prepare → match_compare 或 END
     workflow.add_conditional_edges(
         "data_prepare",
         route_after_prepare,
         {"continue": "match_compare", "end": END},
     )
+
     workflow.add_edge("match_compare", "report_generate")
     workflow.add_edge("report_generate", END)
 
     saver = create_redis_saver(ttl=3600)
     compiled_graph = workflow.compile(checkpointer=saver)
-    logger.info("ThreeWayMatch Graph 编译完成（RedisSaver）")
+    logger.info("ThreeWayMatch Graph 编译完成（含文件解析 + PDF 报告）")
     return compiled_graph
 
 
-async def data_prepare_node(state: ThreeWayMatchState) -> dict:
-    """数据准备：并行调用 ERP MCP 获取 PO、入库单、发票"""
-    try:
-        po_id = state.get("po_id", "")
-        receipt_id = state.get("receipt_id", "")
-        invoice_id = state.get("invoice_id", "")
+# ── 路由函数 ───────────────────────────────────────────────────
 
-        logger.info(f"三单匹配: 数据准备 po_id={po_id} receipt_id={receipt_id} invoice_id={invoice_id}")
+def route_start(state: ThreeWayMatchState) -> Literal["file_parse", "data_prepare"]:
+    """入口路由：有文件路径 → 文件解析，否则 → MCP 查库"""
+    if state.get("po_file_path") or state.get("receipt_file_path") or state.get("invoice_file_path"):
+        return "file_parse"
+    return "data_prepare"
 
-        calls = [
-            MCPToolCall(
-                server_name="erp", tool_name="get_purchase_order",
-                params={"order_no": po_id, "include_details": True},
-            ),
-            MCPToolCall(
-                server_name="erp", tool_name="get_contract",
-                params={"contract_no": receipt_id},
-            ),
-            MCPToolCall(
-                server_name="erp", tool_name="get_invoice",
-                params={"invoice_no": invoice_id},
-            ),
-        ]
 
-        results = await mcp_gateway.batch_call(calls)
-
-        purchase_order: Dict[str, Any] = {}
-        receipt_order: Dict[str, Any] = {}
-        invoice: Dict[str, Any] = {}
-
-        for r in results:
-            if r.tool_name == "get_purchase_order" and r.data:
-                purchase_order = r.data
-            elif r.tool_name == "get_contract" and r.data:
-                receipt_order = r.data
-            elif r.tool_name == "get_invoice" and r.data:
-                invoice = r.data
-
-        all_loaded = bool(purchase_order and receipt_order and invoice)
-
-        return {
-            "purchase_order": purchase_order,
-            "receipt_order": receipt_order,
-            "invoice": invoice,
-            "mcp_results": [r.to_dict() for r in results],
-            "current_node": "data_prepare",
-            "business_context": {**state.get("business_context", {}), "all_loaded": all_loaded},
-        }
-    except Exception as e:
-        logger.error(f"三单匹配数据准备失败: {e}")
-        return {
-            "error_code": "GRAPH_MATCH_ERROR",
-            "error_message": str(e),
-            "business_context": {**state.get("business_context", {}), "all_loaded": False},
-        }
+def route_after_file_parse(state: ThreeWayMatchState) -> Literal["data_prepare", "match_compare", "end"]:
+    """文件解析后路由：有 ID 可补查 → data_prepare，否则直接比对"""
+    if state.get("error_code"):
+        return "end"
+    # 如果有 po_id/receipt_id/invoice_id 可补充 MCP 数据
+    if state.get("po_id") or state.get("receipt_id") or state.get("invoice_id"):
+        return "data_prepare"
+    return "match_compare"
 
 
 def route_after_prepare(state: ThreeWayMatchState) -> Literal["continue", "end"]:
-    """PO/Receipt/Invoice 全部加载成功 → match_compare，否则 → END"""
+    """数据就绪检查"""
     if state.get("error_code"):
         return "end"
-    if state.get("business_context", {}).get("all_loaded", False):
-        return "continue"
-    return "end"
+    # 至少有两种数据才能比对
+    data_count = sum([
+        bool(state.get("purchase_order") or state.get("po_parsed")),
+        bool(state.get("receipt_order") or state.get("receipt_parsed")),
+        bool(state.get("invoice") or state.get("invoice_parsed")),
+    ])
+    return "continue" if data_count >= 2 else "end"
+
+
+# ── 文件解析节点 ─────────────────────────────────────────────────
+
+async def file_parse_node(state: ThreeWayMatchState) -> dict:
+    """文件解析节点：调用 Qwen-VL 提取上传文件的结构化字段"""
+    from backend.ai.qwenvl_client import qwenvl_client
+
+    result: Dict[str, Any] = {}
+
+    file_tasks = [
+        ("po_file_path", "purchase_order", "po_parsed"),
+        ("receipt_file_path", "receipt", "receipt_parsed"),
+        ("invoice_file_path", "invoice", "invoice_parsed"),
+    ]
+
+    for path_key, doc_type, output_key in file_tasks:
+        file_path = state.get(path_key, "")
+        if not file_path or not os.path.exists(file_path):
+            continue
+
+        try:
+            logger.info(f"Qwen-VL 解析: {doc_type} ← {file_path}")
+            parsed = await qwenvl_client.parse_document(file_path, doc_type)
+            result[output_key] = parsed
+            logger.info(f"Qwen-VL 提取完成: {doc_type}, 字段数={len(parsed)}")
+        except Exception as e:
+            logger.error(f"Qwen-VL 解析失败 ({doc_type}): {e}")
+            result[output_key] = {"error": str(e)}
+
+    return {
+        **result,
+        "current_node": "file_parse",
+        "stream_output": f"文件解析完成，已提取 {len(result)} 份文档的结构化字段。",
+    }
+
+
+# ── 数据准备节点 ─────────────────────────────────────────────────
+
+async def data_prepare_node(state: ThreeWayMatchState) -> dict:
+    """数据准备：优先用文件解析结果，缺失部分通过 MCP 查库补全"""
+    result: Dict[str, Any] = {}
+    all_loaded = True
+
+    # PO 数据
+    if state.get("po_parsed") and not state.get("purchase_order"):
+        result["purchase_order"] = state["po_parsed"]
+        logger.info("使用文件解析的 PO 数据")
+    elif state.get("po_id"):
+        try:
+            calls = [
+                MCPToolCall(
+                    server_name="erp", tool_name="get_purchase_order",
+                    params={"order_no": state["po_id"], "include_details": True},
+                ),
+            ]
+            mcp_results = await mcp_gateway.batch_call(calls)
+            if mcp_results[0].data:
+                result["purchase_order"] = mcp_results[0].data
+            else:
+                all_loaded = False
+        except Exception as e:
+            logger.warning(f"ERP 查询 PO 失败: {e}")
+            all_loaded = False
+
+    # 入库单数据
+    if state.get("receipt_parsed") and not state.get("receipt_order"):
+        result["receipt_order"] = state["receipt_parsed"]
+        logger.info("使用文件解析的入库单数据")
+    elif state.get("receipt_id"):
+        try:
+            calls = [
+                MCPToolCall(
+                    server_name="erp", tool_name="get_contract",
+                    params={"contract_no": state["receipt_id"]},
+                ),
+            ]
+            mcp_results = await mcp_gateway.batch_call(calls)
+            if mcp_results[0].data:
+                result["receipt_order"] = mcp_results[0].data
+            else:
+                all_loaded = False
+        except Exception as e:
+            logger.warning(f"ERP 查询入库单失败: {e}")
+            all_loaded = False
+
+    # 发票数据
+    if state.get("invoice_parsed") and not state.get("invoice"):
+        result["invoice"] = state["invoice_parsed"]
+        logger.info("使用文件解析的发票数据")
+    elif state.get("invoice_id"):
+        try:
+            calls = [
+                MCPToolCall(
+                    server_name="erp", tool_name="get_invoice",
+                    params={"invoice_no": state["invoice_id"]},
+                ),
+            ]
+            mcp_results = await mcp_gateway.batch_call(calls)
+            if mcp_results[0].data:
+                result["invoice"] = mcp_results[0].data
+            else:
+                all_loaded = False
+        except Exception as e:
+            logger.warning(f"ERP 查询发票失败: {e}")
+            all_loaded = False
+
+    return {
+        **result,
+        "business_context": {**state.get("business_context", {}), "all_loaded": all_loaded},
+        "current_node": "data_prepare",
+    }
 
 
 # ── 四维匹配引擎权重 ──────────────────────────────────────────────
 MATCH_WEIGHTS = {
-    "quantity": 0.30,   # 数量
-    "amount": 0.30,     # 金额
-    "items": 0.25,      # 物料
-    "dates": 0.15,      # 日期
+    "quantity": 0.30,
+    "amount": 0.30,
+    "items": 0.25,
+    "dates": 0.15,
 }
 
 
@@ -141,118 +255,84 @@ async def match_compare_node(state: ThreeWayMatchState) -> dict:
         dim_results: Dict[str, Any] = {}
 
         # ── 1. 数量比对 (权重 30%) ─────────────────────────────
-        po_qty = po.get("total_quantity") or po.get("quantity", 0)
-        receipt_qty = receipt.get("total_quantity") or receipt.get("quantity", 0)
-        invoice_qty = inv.get("total_quantity") or inv.get("quantity", 0)
+        po_qty = _safe_float(po, "total_quantity", "quantity")
+        receipt_qty = _safe_float(receipt, "total_quantity", "quantity")
+        invoice_qty = _safe_float(inv, "total_quantity", "quantity")
 
         qty_po_receipt = _ratio_diff(po_qty, receipt_qty)
         qty_receipt_inv = _ratio_diff(receipt_qty, invoice_qty)
         qty_max_ratio = max(qty_po_receipt, qty_receipt_inv)
 
         if qty_max_ratio <= 0.05:
-            qty_status = "ok"
-            qty_score = 1.0
+            dim_results["quantity"] = {"status": "ok", "score": 1.0}
         elif qty_max_ratio <= 0.10:
-            qty_status = "warning"
-            qty_score = 0.7
+            dim_results["quantity"] = {"status": "warning", "score": 0.7}
             discrepancies.append({
-                "dimension": "数量",
-                "severity": "warning",
-                "po_qty": po_qty,
-                "receipt_qty": receipt_qty,
-                "invoice_qty": invoice_qty,
+                "dimension": "数量", "severity": "warning",
+                "po_qty": po_qty, "receipt_qty": receipt_qty, "invoice_qty": invoice_qty,
                 "tolerance": f"{qty_max_ratio:.1%} (±5% 警告)",
             })
         else:
-            qty_status = "critical"
-            qty_score = 0.0
+            dim_results["quantity"] = {"status": "critical", "score": 0.0}
             discrepancies.append({
-                "dimension": "数量",
-                "severity": "critical",
-                "po_qty": po_qty,
-                "receipt_qty": receipt_qty,
-                "invoice_qty": invoice_qty,
+                "dimension": "数量", "severity": "critical",
+                "po_qty": po_qty, "receipt_qty": receipt_qty, "invoice_qty": invoice_qty,
                 "tolerance": f"{qty_max_ratio:.1%} (±10% 严重)",
             })
 
-        dim_results["quantity"] = {"status": qty_status, "score": qty_score}
-
         # ── 2. 金额比对 (权重 30%) ─────────────────────────────
-        po_amt = po.get("total_amount", 0)
-        receipt_amt = receipt.get("total_amount", 0)
-        invoice_amt = inv.get("total_amount") or inv.get("amount", 0)
+        po_amt = _safe_float(po, "total_amount")
+        receipt_amt = _safe_float(receipt, "total_amount")
+        invoice_amt = _safe_float(inv, "total_amount", "amount")
 
         amt_po_receipt = _ratio_diff(po_amt, receipt_amt)
-        amt_abs_diff = abs(po_amt - receipt_amt)
         amt_receipt_inv = _ratio_diff(receipt_amt, invoice_amt)
-
         amt_max_ratio = max(amt_po_receipt, amt_receipt_inv)
+        amt_abs_diff = abs(po_amt - receipt_amt)
 
         if amt_max_ratio <= 0.01 and amt_abs_diff <= 100:
-            amt_status = "ok"
-            amt_score = 1.0
+            dim_results["amount"] = {"status": "ok", "score": 1.0}
         elif amt_max_ratio <= 0.05:
-            amt_status = "warning"
-            amt_score = 0.6
+            dim_results["amount"] = {"status": "warning", "score": 0.6}
             discrepancies.append({
-                "dimension": "金额",
-                "severity": "warning",
-                "po_amount": po_amt,
-                "receipt_amount": receipt_amt,
-                "invoice_amount": invoice_amt,
+                "dimension": "金额", "severity": "warning",
+                "po_amount": po_amt, "receipt_amount": receipt_amt, "invoice_amount": invoice_amt,
                 "tolerance": f"{amt_max_ratio:.1%} (±1% 或 ¥100 警告)",
             })
         else:
-            amt_status = "critical"
-            amt_score = 0.0
+            dim_results["amount"] = {"status": "critical", "score": 0.0}
             discrepancies.append({
-                "dimension": "金额",
-                "severity": "critical",
-                "po_amount": po_amt,
-                "receipt_amount": receipt_amt,
-                "invoice_amount": invoice_amt,
+                "dimension": "金额", "severity": "critical",
+                "po_amount": po_amt, "receipt_amount": receipt_amt, "invoice_amount": invoice_amt,
                 "tolerance": f"{amt_max_ratio:.1%} (±5% 严重)",
             })
-
-        dim_results["amount"] = {"status": amt_status, "score": amt_score}
 
         # ── 3. 物料比对 (权重 25%) ─────────────────────────────
         po_items = po.get("items", [])
         receipt_items = receipt.get("items", [])
-        invoice_items = inv.get("items", [])
+        inv_items = inv.get("items", [])
 
-        po_codes = {i.get("material_code") or i.get("item_name") or i.get("name", "") for i in po_items}
-        receipt_codes = {i.get("material_code") or i.get("item_name") or i.get("name", "") for i in receipt_items}
-        invoice_codes = {i.get("material_code") or i.get("item_name") or i.get("name", "") for i in invoice_items}
+        po_codes = _extract_item_codes(po_items)
+        receipt_codes = _extract_item_codes(receipt_items)
+        inv_codes = _extract_item_codes(inv_items)
 
-        item_match = (po_codes == receipt_codes == invoice_codes)
-
-        if item_match:
-            item_status = "ok"
-            item_score = 1.0
+        if po_codes and receipt_codes and inv_codes and po_codes == receipt_codes == inv_codes:
+            dim_results["items"] = {"status": "ok", "score": 1.0}
         else:
-            item_status = "critical"
-            item_score = 0.0
-            missing_in_receipt = po_codes - receipt_codes
-            missing_in_invoice = receipt_codes - invoice_codes
-            extra_in_invoice = invoice_codes - po_codes
+            dim_results["items"] = {"status": "critical", "score": 0.0}
             discrepancies.append({
-                "dimension": "物料",
-                "severity": "critical",
-                "po_items": list(po_codes),
-                "receipt_items": list(receipt_codes),
-                "invoice_items": list(invoice_codes),
-                "missing_in_receipt": list(missing_in_receipt),
-                "missing_in_invoice": list(missing_in_invoice),
-                "extra_in_invoice": list(extra_in_invoice),
+                "dimension": "物料", "severity": "critical",
+                "po_items": list(po_codes) if po_codes else [],
+                "receipt_items": list(receipt_codes) if receipt_codes else [],
+                "invoice_items": list(inv_codes) if inv_codes else [],
+                "missing_in_receipt": list(po_codes - receipt_codes) if po_codes and receipt_codes else [],
+                "missing_in_invoice": list(receipt_codes - inv_codes) if receipt_codes and inv_codes else [],
             })
 
-        dim_results["items"] = {"status": item_status, "score": item_score}
-
         # ── 4. 日期比对 (权重 15%) ─────────────────────────────
-        po_date = str(po.get("order_date") or po.get("date", ""))
-        receipt_date = str(receipt.get("receipt_date") or receipt.get("date", ""))
-        invoice_date = str(inv.get("invoice_date") or inv.get("date", ""))
+        po_date = _safe_str(po, "order_date", "date")
+        receipt_date = _safe_str(receipt, "receipt_date", "date")
+        invoice_date = _safe_str(inv, "invoice_date", "date")
 
         date_issues = []
         if po_date and receipt_date and receipt_date < po_date:
@@ -261,21 +341,14 @@ async def match_compare_node(state: ThreeWayMatchState) -> dict:
             date_issues.append("发票日期早于入库日期")
 
         if not date_issues:
-            date_status = "ok"
-            date_score = 1.0
+            dim_results["dates"] = {"status": "ok", "score": 1.0}
         else:
-            date_status = "warning"
-            date_score = 0.5
+            dim_results["dates"] = {"status": "warning", "score": 0.5}
             discrepancies.append({
-                "dimension": "日期",
-                "severity": "warning",
-                "po_date": po_date,
-                "receipt_date": receipt_date,
-                "invoice_date": invoice_date,
+                "dimension": "日期", "severity": "warning",
+                "po_date": po_date, "receipt_date": receipt_date, "invoice_date": invoice_date,
                 "issues": date_issues,
             })
-
-        dim_results["dates"] = {"status": date_status, "score": date_score}
 
         # ── 加权总分 ─────────────────────────────────────────────
         overall_score = sum(
@@ -284,38 +357,30 @@ async def match_compare_node(state: ThreeWayMatchState) -> dict:
         )
 
         if overall_score >= 0.95:
-            match_level = "完全匹配"
-            severity = "OK"
+            match_level, severity = "完全匹配", "OK"
         elif overall_score >= 0.70:
-            match_level = "轻微差异"
-            severity = "Warning"
+            match_level, severity = "轻微差异", "Warning"
         elif overall_score >= 0.40:
-            match_level = "显著差异"
-            severity = "Critical"
+            match_level, severity = "显著差异", "Critical"
         else:
-            match_level = "严重差异"
-            severity = "Critical"
+            match_level, severity = "严重差异", "Critical"
 
-        # ── 建议操作 ─────────────────────────────────────────────
         suggested_actions: List[str] = []
         for d in discrepancies:
             if d.get("severity") == "critical":
                 suggested_actions.append(f"[严重] {d['dimension']}不匹配，需人工审核")
             elif d.get("severity") == "warning":
                 suggested_actions.append(f"[警告] {d['dimension']}偏差超阈值，建议复核")
-
         if not suggested_actions:
             suggested_actions.append("三方数据一致，可正常流转")
 
-        match_result = {
-            "overall_score": round(overall_score, 4),
-            "match_level": match_level,
-            "severity": severity,
-            "dimensions": dim_results,
-        }
-
         return {
-            "match_result": match_result,
+            "match_result": {
+                "overall_score": round(overall_score, 4),
+                "match_level": match_level,
+                "severity": severity,
+                "dimensions": dim_results,
+            },
             "discrepancies": discrepancies,
             "suggested_actions": suggested_actions,
             "current_node": "match_compare",
@@ -325,75 +390,102 @@ async def match_compare_node(state: ThreeWayMatchState) -> dict:
         return {"error_code": "GRAPH_MATCH_ERROR", "error_message": str(e)}
 
 
+# ── 报告生成节点（PDF 输出）──────────────────────────────────────
+
 async def report_generate_node(state: ThreeWayMatchState) -> dict:
-    """生成差异报告（Markdown 格式）"""
-    import json
+    """生成 PDF 差异报告"""
+    from backend.utils.pdf_generator import pdf_generator
 
     match_result = state.get("match_result", {})
     discrepancies = state.get("discrepancies", [])
     suggested_actions = state.get("suggested_actions", [])
 
-    parts = ["## 三单匹配结果", ""]
+    try:
+        report_path = pdf_generator.generate(
+            match_result=match_result,
+            discrepancies=discrepancies,
+            suggested_actions=suggested_actions,
+            po_info=state.get("purchase_order"),
+            receipt_info=state.get("receipt_order"),
+            invoice_info=state.get("invoice"),
+        )
 
-    severity = match_result.get("severity", "OK")
-    match_level = match_result.get("match_level", "未知")
-    overall_score = match_result.get("overall_score", 1.0)
+        severity = match_result.get("severity", "OK")
+        match_level = match_result.get("match_level", "未知")
+        overall_score = match_result.get("overall_score", 0)
+        dim_count = len(match_result.get("dimensions", {}))
+        disc_count = len(discrepancies)
 
-    if severity == "OK":
-        parts.append(f":white_check_mark: **匹配结果: {match_level}** (得分: {overall_score:.2%})")
-    elif severity == "Warning":
-        parts.append(f":warning: **匹配结果: {match_level}** (得分: {overall_score:.2%})")
-    else:
-        parts.append(f":x: **匹配结果: {match_level}** (得分: {overall_score:.2%})")
+        # 生成流式文本摘要
+        severity_icon = {"OK": "✅", "Warning": "⚠️", "Critical": "❌"}.get(severity, "")
+        summary = (
+            f"## 三单匹配结果\n\n"
+            f"{severity_icon} **{match_level}**（得分 {overall_score:.1%}）\n\n"
+            f"- 比对维度: {dim_count} 项\n"
+            f"- 发现差异: {disc_count} 项\n"
+            f"- PDF 报告: `{os.path.basename(report_path)}`\n"
+        )
 
-    parts.append("")
+        return {
+            "formatted_output": summary,
+            "stream_output": summary,
+            "report_file_path": report_path,
+            "current_node": "report_generate",
+        }
+    except Exception as e:
+        logger.error(f"PDF 报告生成失败: {e}")
+        return {
+            "error_code": "PDF_GENERATE_ERROR",
+            "error_message": str(e),
+            "formatted_output": f"报告生成失败: {str(e)}",
+            "stream_output": f"报告生成失败: {str(e)}",
+            "current_node": "report_generate",
+        }
 
-    # 各维度详情
-    dimensions = match_result.get("dimensions", {})
-    dim_names = {"quantity": "数量", "amount": "金额", "items": "物料", "dates": "日期"}
-    parts.append("### 各维度评分 (权重)")
-    for dim_key, weight in MATCH_WEIGHTS.items():
-        name = dim_names.get(dim_key, dim_key)
-        dim_data = dimensions.get(dim_key, {})
-        status = dim_data.get("status", "unknown")
-        score = dim_data.get("score", 0)
-        icon = ":white_check_mark:" if status == "ok" else ":warning:" if status == "warning" else ":x:"
-        parts.append(f"- {icon} {name} ({weight:.0%}): {score:.0%} [{status}]")
 
-    # 差异明细
-    if discrepancies:
-        parts.append("")
-        parts.append("### 差异明细")
-        for i, d in enumerate(discrepancies, 1):
-            sev_icon = ":x:" if d.get("severity") == "critical" else ":warning:"
-            parts.append(f"{i}. {sev_icon} **{d['dimension']}** ({d.get('severity', '')})")
-            details = {k: v for k, v in d.items() if k not in ("dimension", "severity")}
-            parts.append(f"   ```json\n   {json.dumps(details, ensure_ascii=False)}\n   ```")
+# ── 工具函数 ─────────────────────────────────────────────────────
 
-    # 建议操作
-    if suggested_actions:
-        parts.append("")
-        parts.append("### 建议操作")
-        for action in suggested_actions:
-            parts.append(f"- {action}")
+def _safe_float(data: Dict[str, Any], *keys: str) -> float:
+    """安全提取数值字段"""
+    for key in keys:
+        val = data.get(key)
+        if val is not None:
+            try:
+                return float(val)
+            except (ValueError, TypeError):
+                continue
+    return 0.0
 
-    formatted_output = "\n".join(parts)
 
-    return {
-        "formatted_output": formatted_output,
-        "stream_output": formatted_output,
-        "current_node": "report_generate",
-    }
+def _safe_str(data: Dict[str, Any], *keys: str) -> str:
+    """安全提取字符串字段"""
+    for key in keys:
+        val = data.get(key)
+        if val:
+            return str(val)
+    return ""
 
 
 def _ratio_diff(a: float, b: float) -> float:
-    """计算两个数值的相对差异率（避免除零）"""
+    """计算相对差异率（避免除零）"""
     if a == 0 and b == 0:
         return 0.0
     denominator = (abs(a) + abs(b)) / 2
     if denominator == 0:
         return 0.0
     return abs(a - b) / denominator
+
+
+def _extract_item_codes(items: list) -> set:
+    """从物料列表中提取物料编码集合"""
+    if not items:
+        return set()
+    codes = set()
+    for item in items:
+        code = item.get("material_code") or item.get("item_name") or item.get("name", "")
+        if code:
+            codes.add(str(code))
+    return codes
 
 
 three_way_match_graph = create_three_way_match_graph()

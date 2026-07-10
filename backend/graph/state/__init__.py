@@ -24,7 +24,7 @@ class MainGraphState(TypedDict):
     stream_output: str
 
     # Checkpoint
-    checkpoint_id: str
+    checkpoint_ref: str  # 重命名避免与 LangGraph 保留 channel 冲突
     last_node: str
 
     # Memory

@@ -8,32 +8,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
-def test_minio():
-    """测试 MinIO 对象存储连接"""
-    from minio import Minio
-    from dotenv import load_dotenv
-    import os
-    load_dotenv()
-
-    try:
-        endpoint = os.getenv("MINIO_ENDPOINT")
-        access_key = os.getenv("MINIO_ACCESS_KEY")
-        secret_key = os.getenv("MINIO_SECRET_KEY")
-        bucket_name = os.getenv("MINIO_BUCKET_NAME")
-        logger.info(f"正在连接 MinIO: {endpoint}, bucket={bucket_name}")
-
-        client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=False)
-
-        if client.bucket_exists(bucket_name):
-            logger.info(f"✅ MinIO 连接成功！Bucket '{bucket_name}' 已存在")
-        else:
-            logger.warning(f"⚠️ MinIO 连接成功，但 Bucket '{bucket_name}' 不存在")
-        return True
-    except Exception as e:
-        logger.error(f"❌ MinIO 连接失败: {e}")
-        return False
-
-
 def test_mysql():
     """测试 MySQL 连接"""
     from dotenv import load_dotenv
@@ -147,9 +121,6 @@ def main():
     logger.info("=" * 60)
 
     results = {}
-
-    # 存储
-    results["MinIO"] = test_minio()
 
     # 数据库
     results["MySQL"] = test_mysql()

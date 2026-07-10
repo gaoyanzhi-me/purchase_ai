@@ -94,6 +94,7 @@ class GraphManager:
         session_id: str,
         user_id: str,
         tenant_id: str = "default",
+        business_context: Dict[str, Any] = None,
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """流式调用 Main Graph
 
@@ -102,10 +103,13 @@ class GraphManager:
             session_id: 会话 ID
             user_id: 用户 ID
             tenant_id: 租户 ID
+            business_context: 业务上下文（文件路径、指定意图等）
 
         Yields:
             LangGraph streaming events (v2 format)
         """
+        if business_context is None:
+            business_context = {}
         initial_state: MainGraphState = {
             "session_id": session_id,
             "user_id": str(user_id),
@@ -115,12 +119,12 @@ class GraphManager:
             "intent_confidence": 0.0,
             "stream_buffer": [],
             "stream_output": "",
-            "checkpoint_id": "",
+            "checkpoint_ref": "",
             "last_node": "",
             "memory_context": {},
             "error_code": "",
             "error_message": "",
-            "business_context": {},
+            "business_context": business_context,
             "mcp_results": [],
             "retry_count": 0,
             "max_retries": 3,

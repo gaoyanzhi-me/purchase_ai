@@ -4,6 +4,8 @@ from fastapi import APIRouter
 
 from backend.api.v1 import auth
 from backend.api.v1 import chat
+from backend.api.v1 import upload
+from backend.api.v1 import match
 
 api_router = APIRouter()
 
@@ -16,3 +18,5 @@ async def health_check():
 
 api_router.include_router(auth.router)
 api_router.include_router(chat.router)
+api_router.include_router(upload.router)
+api_router.include_router(match.router)

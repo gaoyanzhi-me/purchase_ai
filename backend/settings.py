@@ -18,10 +18,26 @@ class Settings(BaseSettings):
     # CORS
     allowed_origins: List[str] = []
 
-    # OpenAI / DeepSeek
+    # OpenAI / DeepSeek (LLM)
     openai_api_key: str = ""
     openai_api_base: str = "https://api.siliconflow.cn/v1"
     llm_default_model: str = "deepseek-chat"
+
+    # Qwen-VL（三单匹配文件解析）
+    qwenvl_api_key: str = ""
+    qwenvl_base_url: str = "https://api.siliconflow.cn/v1"
+    qwenvl_model: str = "Qwen/Qwen2-VL-72B-Instruct"
+
+    # 文件上传
+    upload_dir: str = "./uploads"
+    max_upload_size_mb: int = 20
+
+    # MinIO
+    minio_endpoint: str = "127.0.0.1:9000"
+    minio_access_key: str = "minioadmin"
+    minio_secret_key: str = "minioadmin"
+    minio_bucket_name: str = "purchase-files"
+    minio_secure: bool = False
 
     # MySQL
     mysql_host: str = "127.0.0.1"

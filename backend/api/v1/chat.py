@@ -1,13 +1,14 @@
 # backend/api/v1/chat.py
 
 import json
-from typing import AsyncGenerator
+import asyncio
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
 from backend.api.deps import get_current_user
 from backend.dto.chat import ChatRequest
+from backend.service.chat_service import chat_service
 
 router = APIRouter(prefix="/chat", tags=["AI 对话"])
 
@@ -17,54 +18,38 @@ async def chat_stream(
     request: ChatRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    """SSE 流式对话"""
-    session_id = request.session_id or f"sess_{current_user['user_id']}_{id(request)}"
+    """SSE 流式对话 — 接入 LangGraph 真实推理"""
+    user_id = str(current_user["user_id"])
+    tenant_id = current_user.get("tenant_id", "default")
+    session_id = request.session_id or ""
 
     async def event_generator():
         try:
-            # 通知会话已创建
-            yield {
-                "event": "session",
-                "data": json.dumps({
-                    "session_id": session_id,
-                    "status": "active",
-                }, ensure_ascii=False),
-            }
+            async for event in chat_service.stream_chat(
+                message=request.message,
+                session_id=session_id,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                file_ids=request.file_ids or [],
+                intent=request.intent or "",
+            ):
+                event_type = event.get("type", "message")
+                event_data = {k: v for k, v in event.items() if k != "type"}
 
-            # 通知意图识别
-            yield {
-                "event": "intent",
-                "data": json.dumps({
-                    "intent": "unknown",
-                    "confidence": 0.0,
-                }, ensure_ascii=False),
-            }
-
-            # 模拟流式回复（后续接入 LangGraph 后替换）
-            reply_text = f"您好！我已收到您的消息：「{request.message}」。\n\n当前系统正在开发中，AI 对话功能即将上线。"
-            for i, char in enumerate(reply_text):
                 yield {
-                    "event": "token",
-                    "data": json.dumps({
-                        "content": char,
-                        "index": i,
-                    }, ensure_ascii=False),
+                    "event": event_type,
+                    "data": json.dumps(event_data, ensure_ascii=False),
                 }
 
-            yield {
-                "event": "done",
-                "data": json.dumps({
-                    "total_tokens": len(reply_text),
-                    "elapsed_ms": 100,
-                }, ensure_ascii=False),
-            }
+                # 给客户端一点时间处理事件
+                await asyncio.sleep(0)
 
         except Exception as e:
             logger.error(f"Stream 异常: {e}")
             yield {
                 "event": "error",
                 "data": json.dumps({
-                    "code": "4001",
+                    "code": "CHAT_STREAM_ERROR",
                     "message": str(e),
                 }, ensure_ascii=False),
             }

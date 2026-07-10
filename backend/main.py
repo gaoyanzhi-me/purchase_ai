@@ -16,6 +16,7 @@ from backend.settings import settings
 import backend.model.user  # noqa: F401
 import backend.model.login_log  # noqa: F401
 import backend.model.conversation_memory  # noqa: F401
+import backend.model.match_batch  # noqa: F401
 
 # 导入所有 MCP Tool 确保注册到 Gateway
 import backend.mcp  # noqa: F401
