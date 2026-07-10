@@ -1,6 +1,5 @@
 # backend/graph/checkpoint/checkpoint_config.py
 
-from typing import Optional
 from loguru import logger
 
 

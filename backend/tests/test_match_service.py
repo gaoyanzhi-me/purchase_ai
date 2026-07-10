@@ -1,7 +1,6 @@
 # backend/tests/test_match_service.py
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class TestMatchService:

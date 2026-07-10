@@ -4,11 +4,13 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List
+
 from sqlalchemy import (
     BigInteger, String, Integer, Date, DateTime, Text, Numeric,
     ForeignKey, Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from backend.model.base import Base, TimestampMixin
 
 

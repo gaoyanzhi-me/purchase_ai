@@ -1,12 +1,14 @@
 # backend/model/budget.py
 """预算 ORM 模型"""
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
-from sqlalchemy import BigInteger, String, Date, DateTime, Numeric, Index
+
+from sqlalchemy import BigInteger, String, DateTime, Numeric, Index
 from sqlalchemy.orm import Mapped, mapped_column
-from backend.model.base import Base, TimestampMixin
+
+from backend.model.base import Base
 
 
 class Budget(Base):

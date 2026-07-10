@@ -5,16 +5,15 @@
 """
 
 import asyncio
+import os
+# 确保项目根目录在路径中
+import sys
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from alembic import context
-
-# 确保项目根目录在路径中
-import sys
-import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from backend.model.base import Base

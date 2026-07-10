@@ -1,13 +1,12 @@
 # backend/tests/test_auth.py
 
 import pytest
-from unittest.mock import AsyncMock, patch
 
-from backend.dto.auth import LoginRequest
-from backend.service.auth_service import AuthService
 from backend.core.exceptions import AuthException, ErrorCodes
 from backend.core.security import hash_password
+from backend.dto.auth import LoginRequest
 from backend.model.user import User
+from backend.service.auth_service import AuthService
 
 
 @pytest.mark.asyncio

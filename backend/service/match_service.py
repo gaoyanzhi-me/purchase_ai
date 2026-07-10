@@ -1,19 +1,18 @@
 # backend/service/match_service.py
 
 import os
-import uuid
-from datetime import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
+
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.minio_client import minio_client
 from backend.ai.qwenvl_client import qwenvl_client
-from backend.utils.pdf_generator import pdf_generator
+from backend.core.minio_client import minio_client
 from backend.model.match_batch import MatchBatch, MatchDocument, MatchDiscrepancy, MatchStatus
 from backend.repository.match_batch_repo import (
     MatchBatchRepo, MatchDocumentRepo, MatchDiscrepancyRepo,
 )
+from backend.utils.pdf_generator import pdf_generator
 
 
 class MatchService:

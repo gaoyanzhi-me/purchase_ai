@@ -6,7 +6,7 @@ import pytest
 @pytest.mark.asyncio
 async def test_mcp_gateway():
     """测试 MCP Gateway"""
-    from backend.mcp.gateway import MCPGateway, MCPToolCall
+    from backend.mcp.gateway import MCPGateway
 
     gateway = MCPGateway()
 

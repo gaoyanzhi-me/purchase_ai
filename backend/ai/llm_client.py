@@ -1,13 +1,13 @@
 # backend/ai/llm_client.py
 
 from typing import Optional, AsyncGenerator, Dict, Any
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
+
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_openai import ChatOpenAI
 from loguru import logger
 
-from backend.settings import settings
 from backend.prompt.loader import prompt_loader
+from backend.settings import settings
 
 
 class LLMClient:

@@ -1,7 +1,8 @@
 # backend/graph/main/session_node.py
 
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def session_check_node(state: MainGraphState) -> dict:

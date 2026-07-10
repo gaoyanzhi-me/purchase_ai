@@ -3,7 +3,8 @@
 import json
 import os
 import uuid
-from typing import AsyncGenerator, Dict, Any, Optional, List
+from typing import AsyncGenerator, Dict, Any, List
+
 from loguru import logger
 
 from backend.core.database import AsyncSessionLocal

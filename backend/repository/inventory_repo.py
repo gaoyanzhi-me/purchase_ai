@@ -1,14 +1,13 @@
 # backend/repository/inventory_repo.py
 
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import datetime
 from typing import Optional, List, Tuple
+
 from sqlalchemy import select, and_, or_, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
-from backend.repository.base import BaseRepository
 from backend.model.inventory import Stock, StockTransaction
+from backend.repository.base import BaseRepository
 
 
 class InventoryRepo(BaseRepository[Stock]):

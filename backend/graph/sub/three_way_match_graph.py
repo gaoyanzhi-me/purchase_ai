@@ -1,17 +1,18 @@
 # backend/graph/sub/three_way_match_graph.py
 
 import os
-from typing import TypedDict, Literal, Dict, Any, List, Optional
+from typing import Literal, Dict, Any, List
+
 from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
 from backend.ai.qwenvl_client import qwenvl_client
-from backend.graph.state import SubGraphBaseState
 from backend.graph.checkpoint.checkpoint_config import create_redis_saver
-from backend.mcp.gateway import mcp_gateway, MCPToolCall
+from backend.graph.state import SubGraphBaseState
 from backend.mcp.erp_mcp import (  # noqa: F401 — 触发注册
     GetPurchaseOrderTool, GetContractTool, GetInvoiceTool,
 )
+from backend.mcp.gateway import mcp_gateway, MCPToolCall
 
 
 class ThreeWayMatchState(SubGraphBaseState):

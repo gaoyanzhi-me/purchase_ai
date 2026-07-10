@@ -2,19 +2,19 @@
 """会话管理服务"""
 
 import uuid
-from typing import Optional, List
-from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
+from typing import Optional
 
-from backend.repository.session_repo import SessionRepo
-from backend.model.session import ChatSession
+from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from backend.dto.session import (
     SessionCreateRequest,
     SessionCreateResponse,
     SessionItem,
     SessionListResponse,
-    SessionDeleteResponse,
 )
+from backend.model.session import ChatSession
+from backend.repository.session_repo import SessionRepo
 
 
 class SessionService:

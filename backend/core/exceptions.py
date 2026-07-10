@@ -1,7 +1,5 @@
 # backend/core/exceptions.py
 
-from backend.core.error_codes import ErrorCodes
-
 
 class BusinessException(Exception):
     """业务异常基类"""

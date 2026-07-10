@@ -1,7 +1,8 @@
 # backend/graph/main/login_node.py
 
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def login_check_node(state: MainGraphState) -> dict:

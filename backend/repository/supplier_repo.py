@@ -1,12 +1,10 @@
 # backend/repository/supplier_repo.py
 
-from decimal import Decimal
 from typing import Optional, List, Tuple
+
 from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
-from backend.repository.base import BaseRepository
 from backend.model.supplier import (
     Supplier,
     SupplierQualification,
@@ -14,6 +12,7 @@ from backend.model.supplier import (
     SupplierDeliveryRecord,
     SupplierQualityMetric,
 )
+from backend.repository.base import BaseRepository
 
 
 class SupplierRepo(BaseRepository[Supplier]):

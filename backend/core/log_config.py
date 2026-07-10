@@ -1,7 +1,9 @@
 # backend/core/log_config.py
 
 import sys
+
 from loguru import logger
+
 from backend.settings import settings
 
 

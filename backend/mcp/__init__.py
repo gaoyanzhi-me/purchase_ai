@@ -1,11 +1,20 @@
 # backend/mcp/__init__.py
 
+from backend.mcp.budget_mcp import (  # noqa: F401
+    QueryBudgetTool,
+    ValidateBudgetTool,
+)
 from backend.mcp.erp_mcp import (  # noqa: F401
     GetPurchaseOrderTool,
     QueryPurchaseHistoryTool,
     GetContractTool,
     GetInvoiceTool,
     GetOrderStatisticsTool,
+)
+from backend.mcp.inventory_mcp import (  # noqa: F401
+    QueryStockTool,
+    GetStockAlertTool,
+    QueryStockHistoryTool,
 )
 from backend.mcp.srm_mcp import (  # noqa: F401
     QuerySupplierTool,
@@ -14,15 +23,6 @@ from backend.mcp.srm_mcp import (  # noqa: F401
     QueryQuotationsTool,
     QueryDeliveryRecordsTool,
     QueryQualityMetricsTool,
-)
-from backend.mcp.inventory_mcp import (  # noqa: F401
-    QueryStockTool,
-    GetStockAlertTool,
-    QueryStockHistoryTool,
-)
-from backend.mcp.budget_mcp import (  # noqa: F401
-    QueryBudgetTool,
-    ValidateBudgetTool,
 )
 from backend.mcp.supplier_mcp import (  # noqa: F401
     EvaluateSupplierTool,

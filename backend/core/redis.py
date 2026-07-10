@@ -2,6 +2,7 @@
 
 import redis.asyncio as redis
 from loguru import logger
+
 from backend.settings import settings
 
 

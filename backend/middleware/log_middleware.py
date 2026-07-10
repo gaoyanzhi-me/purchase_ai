@@ -1,6 +1,7 @@
 # backend/middleware/log_middleware.py
 
 import time
+
 from fastapi import Request
 from loguru import logger
 

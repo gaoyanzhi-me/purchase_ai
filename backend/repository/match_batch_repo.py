@@ -1,12 +1,12 @@
 # backend/repository/match_batch_repo.py
 
 from typing import Optional, List
+
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
-from backend.repository.base import BaseRepository
 from backend.model.match_batch import MatchBatch, MatchDocument, MatchDiscrepancy
+from backend.repository.base import BaseRepository
 
 
 class MatchBatchRepo(BaseRepository[MatchBatch]):

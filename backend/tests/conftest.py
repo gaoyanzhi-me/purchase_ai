@@ -1,7 +1,8 @@
 # backend/tests/conftest.py
 
-import pytest
 from typing import AsyncGenerator
+
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.pool import StaticPool
 

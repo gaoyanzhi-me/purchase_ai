@@ -3,18 +3,17 @@
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
 from backend.api.deps import get_db, get_current_user
-from backend.service.session_service import SessionService
+from backend.core.exceptions import ErrorCodes
+from backend.core.response import ApiResponse, success_response, error_response
 from backend.dto.session import (
     SessionCreateRequest,
     SessionCreateResponse,
     SessionListResponse,
     SessionDeleteResponse,
 )
-from backend.core.response import ApiResponse, success_response, error_response
-from backend.core.exceptions import NotFoundException, ErrorCodes
+from backend.service.session_service import SessionService
 
 router = APIRouter(prefix="/sessions", tags=["会话管理"])
 

@@ -1,11 +1,12 @@
 # backend/graph/sub/supplier_graph.py
 
-from typing import TypedDict, Literal, Dict, Any, List
-from langgraph.graph import StateGraph, START, END
+from typing import Literal, Dict, Any, List
+
 from langchain_core.messages import HumanMessage
-from backend.graph.checkpoint.checkpoint_config import create_redis_saver
+from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
+from backend.graph.checkpoint.checkpoint_config import create_redis_saver
 from backend.graph.state import SubGraphBaseState
 from backend.mcp.gateway import mcp_gateway, MCPToolCall
 from backend.mcp.srm_mcp import (  # noqa: F401 — 触发注册
@@ -16,7 +17,6 @@ from backend.mcp.supplier_mcp import (  # noqa: F401
     EvaluateSupplierTool, RankSuppliersTool,
     QueryQualificationsTool, QueryAfterServiceTool,
 )
-
 
 # 六维度评估权重（设计文档对齐）
 EVALUATION_WEIGHTS = {

@@ -1,7 +1,8 @@
 # backend/graph/main/checkpoint_node.py
 
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def checkpoint_save_node(state: MainGraphState) -> dict:

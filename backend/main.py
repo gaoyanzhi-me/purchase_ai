@@ -1,39 +1,38 @@
 # backend/main.py
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from loguru import logger
 
+# 导入所有 MCP Tool 确保注册到 Gateway
+import backend.mcp  # noqa: F401
+import backend.model.budget  # noqa: F401
+import backend.model.contract  # noqa: F401
+import backend.model.conversation_memory  # noqa: F401
+import backend.model.inventory  # noqa: F401
+import backend.model.invoice  # noqa: F401
+import backend.model.login_log  # noqa: F401
+import backend.model.match_batch  # noqa: F401
+import backend.model.permission  # noqa: F401
+import backend.model.purchase_order  # noqa: F401
+import backend.model.role  # noqa: F401
+import backend.model.session  # noqa: F401
+import backend.model.supplier  # noqa: F401
+import backend.model.system_config  # noqa: F401
+# 导入所有模型确保注册（Phase 01 验收标准：启动时自动建表）
+import backend.model.user  # noqa: F401
 from backend.api.router import api_router
+from backend.core.database import engine
+from backend.core.error_codes import ErrorCodes, HTTP_STATUS_MAP
+from backend.core.exceptions import BusinessException
+from backend.core.log_config import setup_logging
 from backend.middleware.cors_middleware import setup_cors
 from backend.middleware.log_middleware import log_middleware
 from backend.middleware.request_id_middleware import RequestIDMiddleware
-from backend.core.database import engine
-from backend.core.log_config import setup_logging
-from backend.core.exceptions import BusinessException
-from backend.core.error_codes import ErrorCodes, HTTP_STATUS_MAP
 from backend.model.base import Base
 from backend.settings import settings
-
-# 导入所有模型确保注册（Phase 01 验收标准：启动时自动建表）
-import backend.model.user  # noqa: F401
-import backend.model.role  # noqa: F401
-import backend.model.permission  # noqa: F401
-import backend.model.system_config  # noqa: F401
-import backend.model.login_log  # noqa: F401
-import backend.model.conversation_memory  # noqa: F401
-import backend.model.purchase_order  # noqa: F401
-import backend.model.contract  # noqa: F401
-import backend.model.invoice  # noqa: F401
-import backend.model.supplier  # noqa: F401
-import backend.model.inventory  # noqa: F401
-import backend.model.budget  # noqa: F401
-import backend.model.match_batch  # noqa: F401
-import backend.model.session  # noqa: F401
-
-# 导入所有 MCP Tool 确保注册到 Gateway
-import backend.mcp  # noqa: F401
 
 
 @asynccontextmanager

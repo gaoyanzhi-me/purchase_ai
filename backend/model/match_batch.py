@@ -1,15 +1,16 @@
 # backend/model/match_batch.py
 
+import enum
 import uuid
 from datetime import datetime
 from typing import Optional, List
 
 from sqlalchemy import (
-    String, Float, Integer, DateTime, Text, JSON, ForeignKey, Enum as SAEnum,
+    String, Float, Integer, Text, JSON, ForeignKey, Enum as SAEnum,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from backend.model.base import Base, TimestampMixin
-import enum
 
 
 class MatchStatus(str, enum.Enum):

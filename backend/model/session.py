@@ -8,6 +8,7 @@
 
 from datetime import datetime
 from typing import Optional
+
 from sqlalchemy import String, Integer, DateTime, Text, Boolean, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 

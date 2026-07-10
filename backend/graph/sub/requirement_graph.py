@@ -1,16 +1,17 @@
 # backend/graph/sub/requirement_graph.py
 
-from typing import TypedDict, Literal, Dict, Any, List
-from langgraph.graph import StateGraph, START, END
+from typing import Literal, Dict, Any, List
+
 from langchain_core.messages import HumanMessage
-from backend.graph.checkpoint.checkpoint_config import create_redis_saver
+from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
+from backend.graph.checkpoint.checkpoint_config import create_redis_saver
 from backend.graph.state import SubGraphBaseState
-from backend.mcp.gateway import mcp_gateway, MCPToolCall
-from backend.mcp.erp_mcp import QueryPurchaseHistoryTool  # noqa: F401 — 触发注册
-from backend.mcp.inventory_mcp import QueryStockTool, GetStockAlertTool  # noqa: F401
 from backend.mcp.budget_mcp import QueryBudgetTool, ValidateBudgetTool  # noqa: F401
+from backend.mcp.erp_mcp import QueryPurchaseHistoryTool  # noqa: F401 — 触发注册
+from backend.mcp.gateway import mcp_gateway, MCPToolCall
+from backend.mcp.inventory_mcp import QueryStockTool, GetStockAlertTool  # noqa: F401
 
 
 class RequirementGraphState(SubGraphBaseState):

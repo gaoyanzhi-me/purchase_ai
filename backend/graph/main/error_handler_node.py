@@ -1,7 +1,8 @@
 # backend/graph/main/error_handler_node.py
 
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def error_handler_node(state: MainGraphState) -> dict:

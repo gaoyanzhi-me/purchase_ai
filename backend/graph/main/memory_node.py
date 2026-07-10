@@ -1,7 +1,8 @@
 # backend/graph/main/memory_node.py
 
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def memory_manager_node(state: MainGraphState) -> dict:

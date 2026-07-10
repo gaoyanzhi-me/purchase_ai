@@ -1,10 +1,11 @@
 # backend/core/minio_client.py
 
 import io
-from typing import Optional, BinaryIO
+from typing import Optional
+
+from loguru import logger
 from minio import Minio
 from minio.error import S3Error
-from loguru import logger
 
 from backend.settings import settings
 

@@ -3,12 +3,13 @@
 import os
 import uuid
 from datetime import datetime
+
 from fastapi import APIRouter, UploadFile, File, Depends
 from loguru import logger
 
 from backend.api.deps import get_current_user
-from backend.dto.chat import FileUploadResponse
 from backend.core.minio_client import minio_client
+from backend.dto.chat import FileUploadResponse
 from backend.settings import settings
 
 router = APIRouter(prefix="/upload", tags=["文件上传"])

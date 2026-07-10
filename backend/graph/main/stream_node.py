@@ -1,8 +1,9 @@
 # backend/graph/main/stream_node.py
 
 from langchain_core.messages import HumanMessage
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 
 async def stream_output_node(state: MainGraphState) -> dict:

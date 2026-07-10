@@ -3,9 +3,9 @@
 
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import select, update, delete, func, desc
+
+from sqlalchemy import select, update, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
 from backend.model.session import ChatSession
 

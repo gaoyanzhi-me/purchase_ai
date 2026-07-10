@@ -1,14 +1,15 @@
 # backend/api/v1/chat.py
 
-import json
 import asyncio
+import json
+
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import StreamingResponse
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, get_db
-from backend.dto.chat import ChatRequest, ChatHistoryRequest
+from backend.dto.chat import ChatRequest
 from backend.repository.conversation_memory_repo import ConversationMemoryRepo
 from backend.service.chat_service import chat_service
 

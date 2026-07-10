@@ -4,9 +4,9 @@ from fastapi import APIRouter
 
 from backend.api.v1 import auth
 from backend.api.v1 import chat
-from backend.api.v1 import upload
 from backend.api.v1 import match
 from backend.api.v1 import session
+from backend.api.v1 import upload
 
 api_router = APIRouter()
 

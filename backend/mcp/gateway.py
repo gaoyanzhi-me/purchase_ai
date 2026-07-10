@@ -1,9 +1,10 @@
 # backend/mcp/gateway.py
 
 import asyncio
-from typing import Dict, Any, List, Optional
 from datetime import datetime
 from enum import Enum
+from typing import Dict, Any, List, Optional
+
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 

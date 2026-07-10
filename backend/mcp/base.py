@@ -1,6 +1,7 @@
 # backend/mcp/base.py
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
+
 from loguru import logger
 
 from backend.mcp.retry import retry_with_backoff

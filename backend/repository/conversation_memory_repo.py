@@ -1,7 +1,7 @@
 # backend/repository/conversation_memory_repo.py
 
-from datetime import datetime, timedelta
 from typing import List, Optional
+
 from sqlalchemy import select, desc, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 

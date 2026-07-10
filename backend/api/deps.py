@@ -1,12 +1,13 @@
 # backend/api/deps.py
 
 from typing import AsyncGenerator
+
 from fastapi import Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.database import AsyncSessionLocal
-from backend.core.security import decode_access_token
 from backend.core.exceptions import AuthException, ErrorCodes
+from backend.core.security import decode_access_token
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

@@ -2,6 +2,7 @@
 
 import asyncio
 from typing import TypeVar, Callable, Awaitable
+
 from loguru import logger
 
 T = TypeVar("T")

@@ -16,17 +16,17 @@
 """
 
 import asyncio
-import sys
 import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from decimal import Decimal
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import random
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func
 from loguru import logger
 
 from backend.core.database import AsyncSessionLocal, engine
@@ -47,10 +47,6 @@ from backend.model.contract import Contract
 from backend.model.invoice import Invoice
 from backend.model.inventory import Stock, StockTransaction
 from backend.model.budget import Budget, BudgetTransaction
-from backend.model.match_batch import MatchBatch, MatchDocument, MatchDiscrepancy
-from backend.model.session import ChatSession
-from backend.model.login_log import LoginLog
-from backend.model.conversation_memory import ConversationMemory
 
 TENANT_ID = 1
 

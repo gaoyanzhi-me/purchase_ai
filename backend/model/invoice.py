@@ -4,8 +4,10 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, Any
+
 from sqlalchemy import BigInteger, String, Date, DateTime, Numeric, JSON, Index
 from sqlalchemy.orm import Mapped, mapped_column
+
 from backend.model.base import Base, TimestampMixin
 
 

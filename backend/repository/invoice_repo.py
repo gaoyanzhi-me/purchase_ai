@@ -1,12 +1,12 @@
 # backend/repository/invoice_repo.py
 
 from typing import Optional
+
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
-from backend.repository.base import BaseRepository
 from backend.model.invoice import Invoice
+from backend.repository.base import BaseRepository
 
 
 class InvoiceRepo(BaseRepository[Invoice]):

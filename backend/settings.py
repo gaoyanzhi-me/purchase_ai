@@ -1,8 +1,9 @@
 # backend/settings.py
 
-from pydantic_settings import BaseSettings
-from typing import List
 from pathlib import Path
+from typing import List
+
+from pydantic_settings import BaseSettings
 
 # 项目根目录（backend/ 的上级目录）
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

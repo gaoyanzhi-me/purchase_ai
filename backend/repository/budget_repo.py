@@ -3,12 +3,12 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional, Dict, Any
+
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
 
-from backend.repository.base import BaseRepository
 from backend.model.budget import Budget
+from backend.repository.base import BaseRepository
 
 
 class BudgetRepo(BaseRepository[Budget]):

@@ -1,6 +1,7 @@
 # backend/repository/login_log_repo.py
 
 from typing import List
+
 from sqlalchemy import select, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 

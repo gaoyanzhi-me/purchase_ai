@@ -3,7 +3,8 @@
 
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, BigInteger, DateTime, Boolean, Text, Index
+
+from sqlalchemy import String, Integer, BigInteger, DateTime, Boolean, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base

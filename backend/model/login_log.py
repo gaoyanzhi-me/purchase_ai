@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Optional
+
 from sqlalchemy import String, Integer, BigInteger, DateTime, Boolean, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 

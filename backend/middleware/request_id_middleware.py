@@ -22,14 +22,15 @@ Request ID 中间件 + 幂等设计
 - Redis 连接可用时生效，Redis 不可用时降级为普通模式（不影响可用性）
 """
 
-import uuid
-import time
 import json
+import time
+import uuid
 from typing import Optional
+
+from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
-from loguru import logger
 
 from backend.settings import settings
 

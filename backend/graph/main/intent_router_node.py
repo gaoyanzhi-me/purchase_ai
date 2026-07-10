@@ -1,9 +1,11 @@
 # backend/graph/main/intent_router_node.py
 
 from typing import Literal
+
 from langchain_core.messages import HumanMessage
-from backend.graph.state import MainGraphState
 from loguru import logger
+
+from backend.graph.state import MainGraphState
 
 VALID_INTENTS = {"requirement", "supplier", "three_way_match", "unknown"}
 

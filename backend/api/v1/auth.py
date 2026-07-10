@@ -1,11 +1,12 @@
 # backend/api/v1/auth.py
 
 from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_db, get_current_user
-from backend.service.auth_service import AuthService
+from backend.core.exceptions import AuthException
+from backend.core.response import ApiResponse, success_response, error_response
 from backend.dto.auth import (
     LoginRequest,
     LoginResponse,
@@ -13,8 +14,7 @@ from backend.dto.auth import (
     TokenRefreshResponse,
     UserInfoResponse,
 )
-from backend.core.exceptions import AuthException
-from backend.core.response import ApiResponse, success_response, error_response
+from backend.service.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 

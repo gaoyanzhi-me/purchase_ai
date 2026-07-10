@@ -1,7 +1,8 @@
 # backend/tests/test_llm_client.py
 
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
 
 
 class TestLLMClient:

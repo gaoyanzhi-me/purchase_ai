@@ -1,6 +1,7 @@
 # backend/core/response.py
 
 from typing import Any, Optional, TypeVar, Generic
+
 from pydantic import BaseModel
 
 T = TypeVar("T")

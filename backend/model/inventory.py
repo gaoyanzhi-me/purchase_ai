@@ -4,9 +4,11 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
-from sqlalchemy import BigInteger, String, Date, DateTime, Numeric, Index, Enum as SAEnum
+
+from sqlalchemy import BigInteger, String, Date, DateTime, Numeric, Index
 from sqlalchemy.orm import Mapped, mapped_column
-from backend.model.base import Base, TimestampMixin
+
+from backend.model.base import Base
 
 
 class Stock(Base):
