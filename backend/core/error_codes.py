@@ -15,6 +15,7 @@ class ErrorCodes(IntEnum):
     INVALID_CREDENTIALS = 1004
     USER_DISABLED = 1005
     PERMISSION_DENIED = 1006
+    LOGIN_LOCKED = 1007  # 登录被临时锁定（防暴力破解）
 
     # 参数校验 2000-2999
     PARAM_INVALID = 2001
@@ -48,7 +49,7 @@ class ErrorCodes(IntEnum):
 HTTP_STATUS_MAP: Dict[int, int] = {
     0: 200,
     1001: 401, 1002: 401, 1003: 401, 1004: 401,
-    1005: 403, 1006: 403,
+    1005: 403, 1006: 403, 1007: 429,
     2001: 400, 2002: 400, 2003: 400,
     3001: 404, 3002: 404,
     3003: 409,

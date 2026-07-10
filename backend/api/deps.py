@@ -45,6 +45,10 @@ async def get_current_user(
     # 1. Redis 验证 Token 未被撤销
     jti = extract_jti(token)
     if jti:
+        # 检查黑名单（退出登录后拉黑的 token）
+        if await auth_redis.is_blacklisted(jti):
+            raise AuthException(ErrorCodes.TOKEN_INVALID, "Token 已失效，请重新登录")
+
         redis_valid = await auth_redis.validate_token(jti)
         if redis_valid is None:
             raise AuthException(ErrorCodes.TOKEN_INVALID, "Token 已失效或已被撤销")

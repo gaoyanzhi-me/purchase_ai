@@ -1,53 +1,27 @@
 import api from './index'
+import type { LoginResponse, TokenRefreshResponse, UserInfo } from '@/types/auth'
 
 export interface LoginParams {
   username: string
   password: string
 }
 
-export interface LoginResult {
-  user_id: number
-  username: string
-  email: string
-  avatar: string | null
-  access_token: string
-  refresh_token: string
-  token_type: string
-  expires_in: number
-}
-
-export interface RefreshResult {
-  access_token: string
-  refresh_token: string
-  token_type: string
-  expires_in: number
-}
-
-export interface UserInfo {
-  user_id: number
-  username: string
-  email: string
-  phone: string | null
-  avatar: string | null
-  is_active: boolean
-  roles: string[]
-  permissions: string[]
-  last_login_at: string | null
-  created_at: string
-}
-
-export function loginApi(params: LoginParams): Promise<LoginResult> {
+/** 登录 — 请求体 snake_case（后端兼容），响应体 camelCase */
+export function loginApi(params: LoginParams): Promise<LoginResponse> {
   return api.post('/auth/login', params)
 }
 
-export function refreshTokenApi(refreshToken: string): Promise<RefreshResult> {
-  return api.post('/auth/refresh', { refresh_token: refreshToken })
+/** 刷新 Token — 请求体 camelCase（对齐 TokenRefreshRequest） */
+export function refreshTokenApi(refreshToken: string): Promise<TokenRefreshResponse> {
+  return api.post('/auth/refresh', { refreshToken })
 }
 
-export function logoutApi(): Promise<void> {
-  return api.post('/auth/logout')
+/** 退出登录 — 发送 refreshToken（可选），让后端撤销 */
+export function logoutApi(refreshToken?: string): Promise<void> {
+  return api.post('/auth/logout', { refreshToken: refreshToken ?? null })
 }
 
+/** 获取当前用户信息 */
 export function getMeApi(): Promise<UserInfo> {
   return api.get('/auth/me')
 }

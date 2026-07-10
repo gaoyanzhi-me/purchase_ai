@@ -12,6 +12,7 @@ from backend.dto.auth import (
     LoginResponse,
     TokenRefreshRequest,
     TokenRefreshResponse,
+    LogoutRequest,
     UserInfoResponse,
 )
 from backend.service.auth_service import AuthService
@@ -53,20 +54,28 @@ async def refresh_token(
 
 @router.post("/logout", response_model=ApiResponse)
 async def logout(
+    request: LogoutRequest = LogoutRequest(),
     authorization: str = Header(..., description="Bearer Token"),
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    """用户登出 — 从 Redis 撤销 Token"""
-    token = authorization[7:] if authorization.startswith("Bearer ") else ""
-    from backend.service.auth_redis_service import auth_redis
-    from backend.core.security import extract_jti
+    """用户登出
 
-    jti = extract_jti(token)
-    if jti:
-        await auth_redis.delete_token(jti)
+    对齐设计文档：
+    1. 将 access token 加入黑名单
+    2. 从 Redis 删除 access token 记录
+    3. 如果提供了 refreshToken，同时撤销 refresh token
+    """
+    access_token = authorization[7:] if authorization.startswith("Bearer ") else ""
 
-    logger.info(f"用户登出 user_id={current_user.get('user_id')}")
-    return success_response(message="登出成功")
+    try:
+        service = AuthService(db)
+        await service.logout_with_refresh(access_token, request.refresh_token)
+        logger.info(f"用户登出 user_id={current_user.get('user_id')}")
+        return success_response(message="登出成功")
+    except Exception as e:
+        logger.error(f"登出异常: {e}")
+        return error_response(code=9001, message="系统内部错误")
 
 
 @router.get("/me", response_model=ApiResponse[UserInfoResponse])

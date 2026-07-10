@@ -1,6 +1,6 @@
 # backend/service/auth_service.py
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 
 from loguru import logger
@@ -12,12 +12,14 @@ from backend.core.security import (
     verify_password,
     create_access_token,
     create_refresh_token,
+    decode_access_token,
     decode_refresh_token,
     extract_jti,
 )
 from backend.dto.auth import (
     LoginRequest,
     LoginResponse,
+    UserInfoItem,
     TokenRefreshResponse,
     UserInfoResponse,
 )
@@ -38,17 +40,39 @@ class AuthService:
         self.db = db
 
     async def login(self, request: LoginRequest) -> LoginResponse:
-        """用户登录"""
+        """用户登录
+
+        流程：
+        1. 检查登录失败次数（防暴力破解）
+        2. 查询用户 → 验证密码 → 检查状态
+        3. 生成 Token → 写入 Redis → 缓存角色权限
+        4. 更新登录时间 → 记录日志
+        """
+        # 0. 防暴力破解检查
+        if await auth_redis.is_login_locked(request.username):
+            logger.warning(f"登录被临时锁定 username={request.username}")
+            raise AuthException(
+                ErrorCodes.LOGIN_LOCKED,
+                "登录失败次数过多，请 15 分钟后再试",
+            )
+
         # 1. 查询用户
         user: Optional[User] = await self.user_repo.get_by_username(request.username)
         if not user:
             logger.warning(f"登录失败：用户不存在 username={request.username}")
+            await auth_redis.increment_login_fail(request.username)
             raise AuthException(ErrorCodes.INVALID_CREDENTIALS, "用户名或密码错误")
 
         # 2. 验证密码
         if not verify_password(request.password, user.hashed_password):
             logger.warning(f"登录失败：密码错误 user_id={user.id}")
+            fail_count = await auth_redis.increment_login_fail(request.username)
             await self._log_login(user.id, request.ip_address, status=0, fail_reason="密码错误")
+            if fail_count >= auth_redis.LOGIN_FAIL_MAX - 1:
+                raise AuthException(
+                    ErrorCodes.LOGIN_LOCKED,
+                    "登录失败次数过多，请 15 分钟后再试",
+                )
             raise AuthException(ErrorCodes.INVALID_CREDENTIALS, "用户名或密码错误")
 
         # 3. 检查状态
@@ -77,27 +101,33 @@ class AuthService:
             "is_active": user.is_active,
         })
 
-        # 7. 更新最后登录时间
+        # 7. 登录成功 → 清除失败计数
+        await auth_redis.reset_login_fail(request.username)
+
+        # 8. 更新最后登录时间
         await self.user_repo.update_last_login(user.id)
 
-        # 8. 记录成功日志
+        # 9. 记录成功日志
         await self._log_login(user.id, request.ip_address, status=1)
 
-        # 9. 提交事务
+        # 10. 提交事务
         await self.db.commit()
+
+        primary_role = roles[0] if roles else "default"
 
         logger.info(f"用户登录成功 user_id={user.id} username={user.username} "
                     f"roles={roles} perms={len(permissions)}")
 
         return LoginResponse(
-            user_id=user.id,
-            username=user.username,
-            email=user.email,
-            avatar=user.avatar,
             access_token=access_token,
             refresh_token=refresh_token,
             token_type="Bearer",
             expires_in=settings.jwt_access_token_expire_minutes * 60,
+            user_info=UserInfoItem(
+                user_id=user.id,
+                username=user.username,
+                role=primary_role,
+            ),
         )
 
     async def refresh_token(self, refresh_token_str: str) -> TokenRefreshResponse:
@@ -122,7 +152,7 @@ class AuthService:
         if not user or not user.is_active:
             raise AuthException(ErrorCodes.USER_DISABLED, "用户不存在或已被禁用")
 
-        # 4. 签发新 Token
+        # 4. 签发新 Token（旧 refresh token 的 jti 会被删除，实现轮转）
         new_access_token, new_access_jti = create_access_token(user_id, username)
         new_refresh_token, new_refresh_jti = create_refresh_token(user_id, username)
 
@@ -165,13 +195,47 @@ class AuthService:
         )
 
     async def logout(self, access_token: str) -> None:
-        """用户登出 — 从 Redis 撤销 Access Token"""
+        """用户登出 — 撤销 Token + 加入黑名单
+
+        1. 解析 access token 获取 jti 和过期时间
+        2. 从 Redis 删除 access token 记录
+        3. 将 access token 加入黑名单（有效期 = 剩余有效时间）
+        4. 同时撤销关联的 refresh token（如有）
+        """
+        payload = decode_access_token(access_token)
         jti = extract_jti(access_token)
+
         if jti:
+            # 删除 Redis 中的 token 记录
             await auth_redis.delete_token(jti)
-            logger.info(f"Token 已撤销 jti={jti[:16]}...")
+
+            # 计算剩余有效时间并加入黑名单
+            if payload and "exp" in payload:
+                exp_timestamp = payload["exp"]
+                now_ts = datetime.now(timezone.utc).timestamp()
+                remaining_ttl = int(exp_timestamp - now_ts)
+                await auth_redis.blacklist_access_token(jti, remaining_ttl)
+
+            user_id = payload.get("user_id") if payload else None
+            logger.info(f"用户登出 user_id={user_id} jti={jti[:16] if jti else 'N/A'}... "
+                       f"剩余TTL={remaining_ttl if 'remaining_ttl' in dir() else 'N/A'}s")
         else:
-            logger.warning("登出时无法提取 jti，跳过 Redis 删除")
+            logger.warning("登出时无法提取 jti，跳过黑名单")
+
+    async def logout_with_refresh(self, access_token: str, refresh_token_str: Optional[str] = None) -> None:
+        """用户登出 — 同时撤销 access token 和 refresh token
+
+        对齐设计文档：同时处理 access token 和 refresh token 的撤销
+        """
+        # 1. 撤销 access token
+        await self.logout(access_token)
+
+        # 2. 撤销 refresh token（如果提供了）
+        if refresh_token_str:
+            refresh_jti = extract_jti(refresh_token_str)
+            if refresh_jti:
+                await auth_redis.delete_refresh_token(refresh_jti)
+                logger.info(f"Refresh Token 已撤销 jti={refresh_jti[:16]}...")
 
     async def get_roles_permissions(
         self, user_id: int,

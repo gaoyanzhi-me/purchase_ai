@@ -1,39 +1,53 @@
+/** 登录请求 */
 export interface LoginRequest {
   username: string
   password: string
 }
 
-export interface LoginResponse {
-  user_id: number
+/** 登录响应中的用户简要信息 */
+export interface UserInfoItem {
+  userId: number
   username: string
-  email: string
-  avatar: string | null
-  access_token: string
-  refresh_token: string
-  token_type: string
-  expires_in: number
+  role: string
 }
 
+/** 登录响应（对齐后端 camelCase） */
+export interface LoginResponse {
+  accessToken: string
+  refreshToken: string
+  tokenType: string
+  expiresIn: number
+  userInfo: UserInfoItem
+}
+
+/** Token 刷新请求 */
 export interface TokenRefreshRequest {
-  refresh_token: string
+  refreshToken: string
 }
 
+/** Token 刷新响应 */
 export interface TokenRefreshResponse {
-  access_token: string
-  refresh_token: string
-  token_type: string
-  expires_in: number
+  accessToken: string
+  refreshToken: string
+  tokenType: string
+  expiresIn: number
 }
 
+/** 退出登录请求 */
+export interface LogoutRequest {
+  refreshToken?: string
+}
+
+/** 当前用户完整信息 */
 export interface UserInfo {
-  user_id: number
+  userId: number
   username: string
   email: string
   phone: string | null
   avatar: string | null
-  is_active: boolean
+  isActive: boolean
   roles: string[]
   permissions: string[]
-  last_login_at: string | null
-  created_at: string
+  lastLoginAt: string | null
+  createdAt: string
 }

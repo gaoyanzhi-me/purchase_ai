@@ -1,16 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { loginApi, logoutApi, getMeApi, type LoginParams, type LoginResult } from '@/api/auth'
-
-export interface UserInfo {
-  user_id: number
-  username: string
-  email: string
-  avatar: string | null
-  roles?: string[]
-  permissions?: string[]
-}
+import { loginApi, logoutApi, getMeApi, type LoginParams } from '@/api/auth'
+import type { LoginResponse, UserInfo } from '@/types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string>(localStorage.getItem('access_token') || '')
@@ -21,7 +12,7 @@ export const useAuthStore = defineStore('auth', () => {
   // Getters
   const isLoggedIn = computed(() => accessToken.value.length > 0)
   const username = computed(() => user.value?.username || '')
-  const userId = computed(() => user.value?.user_id || null)
+  const userId = computed(() => user.value?.userId || null)
 
   // Actions
   function setToken(access: string, refresh: string) {
@@ -43,39 +34,62 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('refresh_token')
   }
 
-  async function login(credentials: LoginParams): Promise<LoginResult> {
+  /**
+   * 登录 — 响应改为 camelCase + 嵌套 userInfo
+   * 后端: { accessToken, refreshToken, userInfo: { userId, username, role } }
+   */
+  async function login(credentials: LoginParams): Promise<LoginResponse> {
     const response = await loginApi(credentials)
-    setToken(response.access_token, response.refresh_token)
+    setToken(response.accessToken, response.refreshToken)
+    // 登录响应只有简要用户信息（userId, username, role）
+    // 完整的权限信息通过 fetchUserInfo 获取
     setUser({
-      user_id: response.user_id,
-      username: response.username,
-      email: response.email,
-      avatar: response.avatar,
+      userId: response.userInfo.userId,
+      username: response.userInfo.username,
+      email: '',
+      phone: null,
+      avatar: null,
+      isActive: true,
+      roles: [response.userInfo.role],
+      permissions: [],
+      lastLoginAt: null,
+      createdAt: '',
     })
     return response
   }
 
+  /**
+   * 退出登录 — 发送 refreshToken 让后端撤销
+   */
   async function logout(): Promise<void> {
     try {
-      await logoutApi()
+      await logoutApi(refreshToken.value || undefined)
     } finally {
       clearAuth()
     }
   }
 
+  /**
+   * 获取完整用户信息（含角色权限）
+   * 响应 camelCase: { userId, username, email, phone, avatar, isActive, roles, permissions, ... }
+   */
   async function fetchUserInfo(): Promise<UserInfo | null> {
     if (!accessToken.value) return null
     isLoadingUser.value = true
     try {
       const userInfo = await getMeApi()
-    setUser({
-      user_id: userInfo.user_id,
-      username: userInfo.username,
-      email: userInfo.email,
-      avatar: userInfo.avatar,
-      roles: userInfo.roles || [],
-      permissions: userInfo.permissions || [],
-    })
+      setUser({
+        userId: userInfo.userId,
+        username: userInfo.username,
+        email: userInfo.email,
+        phone: userInfo.phone,
+        avatar: userInfo.avatar,
+        isActive: userInfo.isActive,
+        roles: userInfo.roles || [],
+        permissions: userInfo.permissions || [],
+        lastLoginAt: userInfo.lastLoginAt,
+        createdAt: userInfo.createdAt,
+      })
       return user.value
     } catch {
       clearAuth()
@@ -85,12 +99,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /**
+   * 无感刷新 Token
+   */
   async function tryRefresh(): Promise<boolean> {
     if (!refreshToken.value) return false
     try {
       const { refreshTokenApi } = await import('@/api/auth')
       const response = await refreshTokenApi(refreshToken.value)
-      setToken(response.access_token, response.refresh_token)
+      setToken(response.accessToken, response.refreshToken)
       return true
     } catch {
       clearAuth()
