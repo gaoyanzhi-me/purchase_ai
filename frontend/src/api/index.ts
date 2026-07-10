@@ -2,6 +2,13 @@ import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 
+// 扩展 AxiosRequestConfig，声明 _retry 属性
+declare module 'axios' {
+  interface InternalAxiosRequestConfig {
+    _retry?: boolean
+  }
+}
+
 let isRefreshing = false
 let refreshSubscribers: Array<(token: string) => void> = []
 

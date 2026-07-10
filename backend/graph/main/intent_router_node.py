@@ -40,6 +40,7 @@ def _simple_intent_match(user_input: str) -> tuple[str, float]:
     if any(kw in text for kw in ["供应商", "评估供应商", "供应商评分", "供应商排名"]):
         return "supplier", 0.85
 
+    # 「合同」关键词归入 three_way_match：Phase 05 已将 Contract Graph 合并入 ThreeWayMatch
     if any(kw in text for kw in ["三单", "匹配", "对账", "比对", "合同", "订单", "发票", "对单"]):
         return "three_way_match", 0.85
 

@@ -4,6 +4,8 @@ from functools import wraps
 from typing import Dict, Any, Optional
 from loguru import logger
 
+from backend.mcp.retry import retry_with_backoff
+
 
 class BaseMCPTool:
     """MCP Tool 基类"""
@@ -45,12 +47,43 @@ class BaseMCPTool:
 
         for field, value in params.items():
             schema = properties.get(field, {})
-            if schema.get("type") == "string" and not isinstance(value, str):
+            schema_type = schema.get("type", "")
+            if schema_type == "string" and not isinstance(value, str):
                 raise ValueError(f"参数 {field} 类型错误，期望 string")
-            if schema.get("type") == "integer" and not isinstance(value, int):
+            if schema_type == "integer" and not isinstance(value, int):
                 raise ValueError(f"参数 {field} 类型错误，期望 integer")
-            if schema.get("type") == "number" and not isinstance(value, (int, float)):
+            if schema_type == "number" and not isinstance(value, (int, float)):
                 raise ValueError(f"参数 {field} 类型错误，期望 number")
+            if schema_type == "boolean" and not isinstance(value, bool):
+                raise ValueError(f"参数 {field} 类型错误，期望 boolean")
+            if schema_type == "array" and not isinstance(value, list):
+                raise ValueError(f"参数 {field} 类型错误，期望 array")
+            if schema_type == "object" and not isinstance(value, dict):
+                raise ValueError(f"参数 {field} 类型错误，期望 object")
+
+    async def invoke_with_retry(
+        self, params: Dict[str, Any], db=None
+    ) -> Dict[str, Any]:
+        """带指数退避重试的调用包装"""
+        if self.max_retries <= 0:
+            return await self.execute(params, db=db)
+
+        return await retry_with_backoff(
+            self.execute,
+            params,
+            db=db,
+            max_retries=self.max_retries,
+            backoff_base=self.retry_backoff_base,
+            backoff_multiplier=self.retry_backoff_multiplier,
+        )
+
+    def should_cache(self) -> bool:
+        """是否需要缓存（cache_ttl > 0 表示启用缓存）"""
+        return self.cache_ttl > 0
+
+    def should_rate_limit(self) -> bool:
+        """是否需要限流（rate_limit > 0 表示启用限流）"""
+        return self.rate_limit > 0
 
 
 def register_mcp_tool(cls):

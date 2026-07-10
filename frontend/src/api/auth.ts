@@ -46,6 +46,6 @@ export function logoutApi(): Promise<void> {
   return api.post('/auth/logout')
 }
 
-export function getUserInfoApi(): Promise<UserInfo> {
+export function getMeApi(): Promise<UserInfo> {
   return api.get('/auth/me')
 }

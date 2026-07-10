@@ -21,12 +21,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def create_access_token(user_id: int, username: str) -> str:
+def create_access_token(user_id: int, username: str, tenant_id: str = "default") -> str:
     """创建 Access Token（有效期 2 小时）"""
     now = datetime.now()
     payload = {
         "user_id": user_id,
         "username": username,
+        "tenant_id": tenant_id,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_access_token_expire_minutes),
         "type": "access",
@@ -34,12 +35,13 @@ def create_access_token(user_id: int, username: str) -> str:
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def create_refresh_token(user_id: int, username: str) -> str:
+def create_refresh_token(user_id: int, username: str, tenant_id: str = "default") -> str:
     """创建 Refresh Token（有效期 7 天）"""
     now = datetime.now()
     payload = {
         "user_id": user_id,
         "username": username,
+        "tenant_id": tenant_id,
         "iat": now,
         "exp": now + timedelta(days=settings.jwt_refresh_token_expire_days),
         "type": "refresh",

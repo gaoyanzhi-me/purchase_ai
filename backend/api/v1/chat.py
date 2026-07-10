@@ -46,7 +46,7 @@ async def chat_stream(
                 yield {
                     "event": "token",
                     "data": json.dumps({
-                        "token": char,
+                        "content": char,
                         "index": i,
                     }, ensure_ascii=False),
                 }

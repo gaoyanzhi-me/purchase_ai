@@ -56,8 +56,11 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  // 路由切换后滚动到顶部
-  scrollBehavior() {
+  // 路由切换滚动行为：前进/后退恢复位置，否则滚动到顶部
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
     return { top: 0 }
   },
 })

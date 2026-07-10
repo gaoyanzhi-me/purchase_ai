@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { loginApi, logoutApi, getUserInfoApi, type LoginParams, type LoginResult } from '@/api/auth'
+import { loginApi, logoutApi, getMeApi, type LoginParams, type LoginResult } from '@/api/auth'
 
 export interface UserInfo {
   user_id: number
@@ -65,7 +65,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!accessToken.value) return null
     isLoadingUser.value = true
     try {
-      const userInfo = await getUserInfoApi()
+      const userInfo = await getMeApi()
       setUser({
         user_id: userInfo.user_id,
         username: userInfo.username,

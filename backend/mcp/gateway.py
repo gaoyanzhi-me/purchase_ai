@@ -6,6 +6,9 @@ from enum import Enum
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.mcp.cache import MCPCacheManager
+from backend.mcp.rate_limiter import MCPRateLimiter
+
 
 class ToolCallStatus(str, Enum):
     """Tool 调用状态"""
@@ -91,7 +94,13 @@ class MCPGateway:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._registry: Dict[str, Any] = {}
+            cls._instance._cache: Optional[MCPCacheManager] = None
+            cls._instance._rate_limiter = MCPRateLimiter()
         return cls._instance
+
+    def set_cache_manager(self, cache_manager: MCPCacheManager) -> None:
+        """注入缓存管理器"""
+        self._cache = cache_manager
 
     def register(self, tool: Any) -> None:
         """注册 MCP Tool"""
@@ -148,11 +157,50 @@ class MCPGateway:
                 error_code="PARAM_INVALID",
             )
 
-        # 3. 执行 Tool（传递 db session）
+        # 3. 限流检查
+        if tool.should_rate_limit():
+            user_id = call.caller_user_id or "anonymous"
+            if not await self._rate_limiter.check(full_name, user_id):
+                return MCPToolResponse(
+                    server_name=call.server_name,
+                    tool_name=call.tool_name,
+                    success=False,
+                    status=ToolCallStatus.RATE_LIMITED,
+                    error="请求过于频繁，请稍后重试",
+                    error_code="RATE_LIMITED",
+                )
+
+        # 4. 缓存检查
+        if tool.should_cache() and self._cache and not call.skip_cache:
+            cached = await self._cache.get(
+                call.server_name, call.tool_name, call.params
+            )
+            if cached is not None:
+                elapsed = (datetime.now() - start).total_seconds() * 1000
+                logger.debug(f"缓存命中: {full_name}")
+                return MCPToolResponse(
+                    server_name=call.server_name,
+                    tool_name=call.tool_name,
+                    success=True,
+                    status=ToolCallStatus.CACHE_HIT,
+                    data=cached,
+                    elapsed_ms=elapsed,
+                    from_cache=True,
+                )
+
+        # 5. 执行 Tool（带重试）
         try:
-            result = await tool.execute(call.params, db=db)
+            result = await tool.invoke_with_retry(call.params, db=db)
             elapsed = (datetime.now() - start).total_seconds() * 1000
             logger.info(f"MCP 调用成功: {full_name}, 耗时={elapsed:.0f}ms")
+
+            # 6. 写入缓存
+            if tool.should_cache() and self._cache:
+                await self._cache.set(
+                    call.server_name, call.tool_name, call.params,
+                    result, tool.cache_ttl,
+                )
+
             return MCPToolResponse(
                 server_name=call.server_name,
                 tool_name=call.tool_name,
