@@ -6,22 +6,42 @@ export interface LoginParams {
   password: string
 }
 
-/** 登录 — 请求体 snake_case（后端兼容），响应体 camelCase */
-export function loginApi(params: LoginParams): Promise<LoginResponse> {
-  return api.post('/auth/login', params)
+/**
+ * 将后端 snake_case 响应兼容转换为 camelCase
+ * 用于兼容新旧后端响应格式（防御性）
+ */
+function toCamelCase(obj: unknown): unknown {
+  if (obj === null || obj === undefined) return obj
+  if (Array.isArray(obj)) return obj.map(toCamelCase)
+  if (typeof obj !== 'object') return obj
+
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())
+    result[camelKey] = toCamelCase(value)
+  }
+  return result
 }
 
-/** 刷新 Token — 请求体 camelCase（对齐 TokenRefreshRequest） */
-export function refreshTokenApi(refreshToken: string): Promise<TokenRefreshResponse> {
-  return api.post('/auth/refresh', { refreshToken })
+/** 登录 — 请求体 snake_case/camelCase 后端均兼容，响应统一转 camelCase */
+export async function loginApi(params: LoginParams): Promise<LoginResponse> {
+  const response = await api.post('/auth/login', params)
+  return toCamelCase(response) as LoginResponse
+}
+
+/** 刷新 Token — 请求体 camelCase，响应统一转 camelCase */
+export async function refreshTokenApi(refreshToken: string): Promise<TokenRefreshResponse> {
+  const response = await api.post('/auth/refresh', { refreshToken })
+  return toCamelCase(response) as TokenRefreshResponse
 }
 
 /** 退出登录 — 发送 refreshToken（可选），让后端撤销 */
-export function logoutApi(refreshToken?: string): Promise<void> {
-  return api.post('/auth/logout', { refreshToken: refreshToken ?? null })
+export async function logoutApi(refreshToken?: string): Promise<void> {
+  await api.post('/auth/logout', { refreshToken: refreshToken ?? null })
 }
 
-/** 获取当前用户信息 */
-export function getMeApi(): Promise<UserInfo> {
-  return api.get('/auth/me')
+/** 获取当前用户信息 — 响应统一转 camelCase */
+export async function getMeApi(): Promise<UserInfo> {
+  const response = await api.get('/auth/me')
+  return toCamelCase(response) as UserInfo
 }
