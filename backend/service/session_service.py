@@ -1,0 +1,120 @@
+# backend/service/session_service.py
+"""会话管理服务"""
+
+import uuid
+from typing import Optional, List
+from sqlalchemy.ext.asyncio import AsyncSession
+from loguru import logger
+
+from backend.repository.session_repo import SessionRepo
+from backend.model.session import ChatSession
+from backend.dto.session import (
+    SessionCreateRequest,
+    SessionCreateResponse,
+    SessionItem,
+    SessionListResponse,
+    SessionDeleteResponse,
+)
+
+
+class SessionService:
+    """会话管理服务"""
+
+    def __init__(self, db: AsyncSession):
+        self.session_repo = SessionRepo(db)
+        self.db = db
+
+    async def create_session(
+        self,
+        user_id: int,
+        request: SessionCreateRequest,
+    ) -> SessionCreateResponse:
+        """创建新会话"""
+        session_id = str(uuid.uuid4())
+        title = request.title or "新对话"
+
+        chat_session = ChatSession(
+            session_id=session_id,
+            user_id=user_id,
+            title=title,
+            status="active",
+        )
+        await self.session_repo.create(chat_session)
+        await self.db.commit()
+
+        logger.info(f"会话创建成功: session_id={session_id}, user_id={user_id}")
+        return SessionCreateResponse(
+            session_id=session_id,
+            title=title,
+            created_at=chat_session.created_at,
+        )
+
+    async def list_sessions(
+        self,
+        user_id: int,
+        page: int = 1,
+        page_size: int = 50,
+    ) -> SessionListResponse:
+        """获取用户会话列表"""
+        offset = (page - 1) * page_size
+        sessions = await self.session_repo.list_by_user(
+            user_id=user_id,
+            limit=page_size,
+            offset=offset,
+        )
+        total = await self.session_repo.count_by_user(user_id=user_id)
+
+        items = [
+            SessionItem(
+                session_id=s.session_id,
+                title=s.title,
+                status=s.status,
+                message_count=s.message_count,
+                last_message=s.last_message,
+                last_message_at=s.last_message_at,
+                created_at=s.created_at,
+                updated_at=s.updated_at,
+            )
+            for s in sessions
+        ]
+
+        return SessionListResponse(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    async def get_session(self, session_id: str) -> Optional[SessionItem]:
+        """获取单个会话详情"""
+        session = await self.session_repo.get_by_session_id(session_id)
+        if not session:
+            return None
+
+        return SessionItem(
+            session_id=session.session_id,
+            title=session.title,
+            status=session.status,
+            message_count=session.message_count,
+            last_message=session.last_message,
+            last_message_at=session.last_message_at,
+            created_at=session.created_at,
+            updated_at=session.updated_at,
+        )
+
+    async def delete_session(self, session_id: str, user_id: int) -> bool:
+        """删除会话（软删除，校验归属）"""
+        session = await self.session_repo.get_by_session_id(session_id)
+        if not session:
+            return False
+        if session.user_id != user_id:
+            logger.warning(
+                f"会话删除被拒绝（用户不匹配）: session_id={session_id}, "
+                f"owner={session.user_id}, requester={user_id}"
+            )
+            return False
+
+        await self.session_repo.delete(session_id)
+        await self.db.commit()
+        logger.info(f"会话已删除: session_id={session_id}")
+        return True

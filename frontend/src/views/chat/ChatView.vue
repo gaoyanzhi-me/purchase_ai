@@ -1,58 +1,63 @@
 <template>
-  <div class="chat-container">
-    <div class="chat-header">
-      <h2>AI 采购助手</h2>
-      <el-button text @click="clearMessages" :icon="Delete">清空对话</el-button>
-    </div>
-
-    <div class="chat-messages" ref="messagesRef">
-      <div v-if="messages.length === 0" class="chat-empty">
-        <el-empty description="开始与 AI 采购助手对话" />
-      </div>
-
-      <div
-        v-for="(msg, index) in messages"
-        :key="index"
-        :class="['message-item', msg.role]"
-      >
-        <div class="message-avatar">
-          <el-avatar :icon="msg.role === 'user' ? User : ChatDotSquare" :size="36" />
+  <AppLayout>
+    <div class="chat-container">
+      <div class="chat-messages" ref="messagesRef">
+        <div v-if="messages.length === 0" class="chat-empty">
+          <div class="empty-icon">AI</div>
+          <div class="empty-title">欢迎使用采购智能 AI Agent</div>
+          <div class="empty-desc">请输入您的采购需求，例如：帮我评估一批供应商</div>
         </div>
-        <div class="message-content">
-          <div class="message-bubble">
-            <div v-if="msg.content">{{ msg.content }}</div>
-            <div v-if="index === messages.length - 1 && isStreaming" class="streaming-indicator">
-              <span class="cursor">|</span>
+
+        <div
+          v-for="(msg, index) in messages"
+          :key="index"
+          :class="['message-item', msg.role]"
+        >
+          <div class="message-avatar">
+            <div v-if="msg.role === 'user'" class="avatar-user">
+              <el-icon><User /></el-icon>
+            </div>
+            <div v-else class="avatar-assistant">AI</div>
+          </div>
+          <div class="message-content">
+            <div class="message-bubble">
+              <div v-if="msg.content">{{ msg.content }}</div>
+              <div v-if="index === messages.length - 1 && isStreaming" class="streaming-indicator">
+                <span class="cursor">|</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="chat-input">
-      <el-input
-        v-model="inputMessage"
-        type="textarea"
-        :rows="3"
-        placeholder="请输入您的采购问题..."
-        :disabled="loading"
-        @keydown.enter.prevent="sendMessage"
-      />
-      <el-button
-        type="primary"
-        :loading="loading"
-        @click="sendMessage"
-        class="send-button"
-      >
-        {{ loading ? '思考中...' : '发送' }}
-      </el-button>
+      <div class="chat-input">
+        <el-button text class="attach-button" :icon="Paperclip">附件</el-button>
+        <el-input
+          v-model="inputMessage"
+          type="textarea"
+          :rows="2"
+          placeholder="请输入采购需求..."
+          :disabled="loading"
+          @keydown.enter.prevent="sendMessage"
+          class="message-textarea"
+        />
+        <el-button
+          type="primary"
+          :loading="loading"
+          @click="sendMessage"
+          class="send-button"
+        >
+          {{ loading ? '思考中...' : '发送' }}
+        </el-button>
+      </div>
     </div>
-  </div>
+  </AppLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
-import { User, ChatDotSquare, Delete } from '@element-plus/icons-vue'
+import { User, Paperclip } from '@element-plus/icons-vue'
+import AppLayout from '@/components/layout/AppLayout.vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 
@@ -103,10 +108,6 @@ function scrollToBottom() {
   })
 }
 
-function clearMessages() {
-  messages.value = []
-}
-
 async function sendMessage() {
   const text = inputMessage.value.trim()
   if (!text || loading.value) return
@@ -142,35 +143,46 @@ async function sendMessage() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f5f7fa;
-}
-
-.chat-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 24px;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-
-  h2 {
-    margin: 0;
-    font-size: 18px;
-    color: #303133;
-  }
+  background: #f9f9f9;
 }
 
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 24px;
+  padding: 24px 32px;
 }
 
 .chat-empty {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   height: 100%;
+  gap: 12px;
+
+  .empty-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #014db2;
+    font-size: 22px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .empty-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #0a1628;
+  }
+
+  .empty-desc {
+    font-size: 14px;
+    color: #6b7280;
+  }
 }
 
 .message-item {
@@ -181,7 +193,8 @@ async function sendMessage() {
   &.assistant {
     .message-bubble {
       background: #fff;
-      border: 1px solid #e4e7ed;
+      border: 1px solid #e5e7eb;
+      color: #0a1628;
     }
   }
 
@@ -189,9 +202,37 @@ async function sendMessage() {
     flex-direction: row-reverse;
 
     .message-bubble {
-      background: #409eff;
+      background: #014db2;
       color: #fff;
     }
+  }
+}
+
+.message-avatar {
+  flex-shrink: 0;
+
+  .avatar-user {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #014db2;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .avatar-assistant {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #014db2;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 
@@ -201,10 +242,11 @@ async function sendMessage() {
 
 .message-bubble {
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: 16px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
+  font-size: 14px;
 }
 
 .streaming-indicator {
@@ -222,18 +264,38 @@ async function sendMessage() {
 
 .chat-input {
   display: flex;
+  align-items: center;
   gap: 12px;
   padding: 16px 24px;
   background: #fff;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid #e5e7eb;
 
-  .el-textarea {
+  .message-textarea {
     flex: 1;
+
+    :deep(.el-textarea__inner) {
+      background: #f9f9f9;
+      border-color: #e5e7eb;
+      border-radius: 8px;
+      resize: none;
+
+      &:focus {
+        border-color: #014db2;
+      }
+    }
+  }
+
+  .attach-button {
+    color: #6b7280;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    height: 44px;
   }
 
   .send-button {
-    align-self: flex-end;
-    min-width: 100px;
+    height: 44px;
+    min-width: 80px;
+    border-radius: 8px;
   }
 }
 </style>

@@ -11,6 +11,7 @@ class ApiResponse(BaseModel, Generic[T]):
     code: int = 0
     message: str = "success"
     data: Optional[T] = None
+    request_id: Optional[str] = None
 
 
 def success_response(data: Any = None, message: str = "success") -> ApiResponse:

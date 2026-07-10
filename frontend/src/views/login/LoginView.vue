@@ -1,26 +1,30 @@
 <template>
   <div class="login-container">
     <div class="login-card">
+      <div class="login-logo">
+        <div class="logo-icon">采</div>
+      </div>
       <h1 class="login-title">采购智能 AI Agent 平台</h1>
+      <p class="login-subtitle">智能化采购管理，驱动企业决策</p>
       <el-form
         ref="formRef"
         :model="loginForm"
         :rules="rules"
         @keyup.enter="handleLogin"
       >
-        <el-form-item prop="username">
+        <el-form-item prop="username" label="用户名">
           <el-input
             v-model="loginForm.username"
-            placeholder="用户名"
+            placeholder="请输入用户名"
             :prefix-icon="User"
             size="large"
           />
         </el-form-item>
-        <el-form-item prop="password">
+        <el-form-item prop="password" label="密码">
           <el-input
             v-model="loginForm.password"
             type="password"
-            placeholder="密码"
+            placeholder="请输入密码"
             :prefix-icon="Lock"
             size="large"
             show-password
@@ -99,26 +103,69 @@ async function handleLogin() {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #014db2 0%, #001645 100%);
 }
 
 .login-card {
   width: 420px;
-  padding: 40px;
+  padding: 48px;
   background: #fff;
   border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
+}
+
+.login-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+
+  .logo-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: #014db2;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .login-title {
   text-align: center;
-  font-size: 24px;
-  color: #303133;
-  margin-bottom: 32px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #0a1628;
+  margin: 0 0 8px;
+}
+
+.login-subtitle {
+  text-align: center;
+  font-size: 14px;
+  color: #6b7280;
+  margin: 0 0 28px;
+}
+
+:deep(.el-form-item__label) {
+  color: #0a1628;
+  font-weight: 500;
+}
+
+:deep(.el-input__wrapper) {
+  background-color: #f9f9f9;
+  box-shadow: 0 0 0 1px #e5e7eb inset;
+
+  &.is-focus {
+    box-shadow: 0 0 0 1px #014db2 inset;
+  }
 }
 
 .login-button {
   width: 100%;
+  margin-top: 8px;
+  border-radius: 8px;
 }
 
 .login-error {

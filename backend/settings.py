@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     mcp_rate_limit_enabled: bool = True
     mcp_rate_limit_per_user: int = 100
 
+    # 幂等配置
+    idempotent_enabled: bool = True
+    idempotent_ttl: int = 300  # 幂等缓存 TTL（秒），默认 5 分钟
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

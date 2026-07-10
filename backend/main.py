@@ -1,22 +1,34 @@
 # backend/main.py
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from loguru import logger
 
 from backend.api.router import api_router
 from backend.middleware.cors_middleware import setup_cors
 from backend.middleware.log_middleware import log_middleware
+from backend.middleware.request_id_middleware import RequestIDMiddleware
 from backend.core.database import engine
 from backend.core.log_config import setup_logging
+from backend.core.exceptions import BusinessException
+from backend.core.error_codes import ErrorCodes, HTTP_STATUS_MAP
 from backend.model.base import Base
 from backend.settings import settings
 
-# 导入所有模型确保注册
+# 导入所有模型确保注册（Phase 01 验收标准：启动时自动建表）
 import backend.model.user  # noqa: F401
 import backend.model.login_log  # noqa: F401
 import backend.model.conversation_memory  # noqa: F401
+import backend.model.purchase_order  # noqa: F401
+import backend.model.contract  # noqa: F401
+import backend.model.invoice  # noqa: F401
+import backend.model.supplier  # noqa: F401
+import backend.model.inventory  # noqa: F401
+import backend.model.budget  # noqa: F401
+import backend.model.budget  # noqa: F401
 import backend.model.match_batch  # noqa: F401
+import backend.model.session  # noqa: F401
 
 # 导入所有 MCP Tool 确保注册到 Gateway
 import backend.mcp  # noqa: F401
@@ -28,6 +40,13 @@ async def lifespan(app: FastAPI):
     setup_logging()
     logger.info(f"{settings.app_name} v{settings.app_version} 启动中...")
 
+    # 启动时：初始化 Redis
+    try:
+        from backend.core.redis import init_redis
+        await init_redis()
+    except Exception as e:
+        logger.warning(f"Redis 初始化失败（降级运行）: {e}")
+
     # 启动时：创建数据库表
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -36,6 +55,9 @@ async def lifespan(app: FastAPI):
     yield
 
     # 关闭时：释放资源
+    from backend.core.redis import close_redis, redis_client
+    if redis_client:
+        await close_redis()
     await engine.dispose()
     logger.info("数据库连接已释放")
 
@@ -46,9 +68,50 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# 注册中间件
+# 注册中间件（顺序: 由外到内 = CORS → RequestID → Log）
 setup_cors(app)
+app.add_middleware(RequestIDMiddleware)
 app.middleware("http")(log_middleware)
+
+# ── 全局异常处理器 ──
+@app.exception_handler(BusinessException)
+async def business_exception_handler(request: Request, exc: BusinessException):
+    """拦截所有业务异常，返回标准 JSON 错误响应"""
+    request_id = getattr(request.state, "request_id", "unknown")
+    http_status = HTTP_STATUS_MAP.get(exc.error_code, 500)
+    logger.warning(
+        f"[{request_id}] 业务异常: [{exc.error_code}] {exc.message} "
+        f"{request.method} {request.url.path}"
+    )
+    return JSONResponse(
+        status_code=http_status,
+        content={
+            "code": exc.error_code,
+            "message": exc.message,
+            "data": None,
+            "request_id": request_id,
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """兜底异常处理"""
+    request_id = getattr(request.state, "request_id", "unknown")
+    logger.error(
+        f"[{request_id}] 未捕获异常: {type(exc).__name__}: {exc} "
+        f"{request.method} {request.url.path}",
+        exc_info=True,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": ErrorCodes.SYSTEM_ERROR,
+            "message": "系统内部错误",
+            "data": None,
+            "request_id": request_id,
+        },
+    )
 
 # 注册路由
 app.include_router(api_router, prefix="/api/v1")

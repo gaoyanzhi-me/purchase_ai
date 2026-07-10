@@ -5,81 +5,95 @@
   border-right: none !important;
 }
 
-// 主色覆盖（与 design spec 对齐）
+// 主色覆盖（与浅色系 design spec 对齐）
 :root {
-  --el-color-primary: #409EFF;
-  --el-color-primary-light-3: #79BBFF;
-  --el-color-primary-light-5: #A0CFFF;
-  --el-color-primary-light-7: #C6E2FF;
-  --el-color-primary-light-8: #D9ECFF;
-  --el-color-primary-light-9: #ECF5FF;
-  --el-color-primary-dark-2: #337ECC;
+  --el-color-primary: #014DB2;
+  --el-color-primary-light-3: #3B82D6;
+  --el-color-primary-light-5: #79BBFF;
+  --el-color-primary-light-7: #BFDBFE;
+  --el-color-primary-light-8: #DBEAFE;
+  --el-color-primary-light-9: #EFF6FF;
+  --el-color-primary-dark-2: #003A87;
 
-  --el-color-success: #67C23A;
-  --el-color-warning: #E6A23C;
-  --el-color-danger: #F56C6C;
-  --el-color-info: #909399;
+  --el-color-success: #10B981;
+  --el-color-warning: #F59E0B;
+  --el-color-danger: #EF4444;
+  --el-color-info: #6B7280;
 
-  --el-text-color-primary: #303133;
-  --el-text-color-regular: #606266;
-  --el-text-color-secondary: #909399;
-  --el-text-color-placeholder: #C0C4CC;
+  --el-text-color-primary: #0A1628;
+  --el-text-color-regular: #374151;
+  --el-text-color-secondary: #6B7280;
+  --el-text-color-placeholder: #9CA3AF;
 
-  --el-border-color: #DCDFE6;
-  --el-border-color-light: #E4E7ED;
-  --el-border-color-lighter: #EBEEF5;
+  --el-border-color: #D1D5DB;
+  --el-border-color-light: #E5E7EB;
+  --el-border-color-lighter: #F3F4F6;
 
-  --el-bg-color: #F5F7FA;
+  --el-bg-color: #F9F9F9;
   --el-bg-color-overlay: #FFFFFF;
 
   --el-font-size-base: 14px;
   --el-border-radius-base: 6px;
 }
 
-// 侧边栏样式
+// 浅色侧边栏
 .el-menu-vertical-demo {
   height: 100%;
   overflow-y: auto;
+  background-color: #FFFFFF;
+  border-right: 1px solid #E5E7EB;
 
   &.el-menu--collapse {
     width: 64px;
   }
 }
 
-// 暗色侧边栏
-.el-menu--vertical.el-menu--dark {
-  background-color: #304156;
-
+// 侧边栏菜单项（浅色主题）
+.el-menu--vertical {
   .el-menu-item {
-    color: #BFCBD9;
+    color: #374151;
+    border-radius: 6px;
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.05);
-      color: #409EFF;
+      background-color: #F3F4F6;
+      color: #014DB2;
     }
 
     &.is-active {
-      color: #409EFF;
-      background-color: rgba(64, 158, 255, 0.1);
+      color: #014DB2;
+      background-color: #EFF6FF;
     }
   }
 
   .el-sub-menu__title {
-    color: #BFCBD9;
+    color: #374151;
+    border-radius: 6px;
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.05);
-      color: #409EFF;
+      background-color: #F3F4F6;
+      color: #014DB2;
     }
   }
 }
 
 // 输入框聚焦样式
 .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px #409EFF inset;
+  box-shadow: 0 0 0 1px #014DB2 inset;
 }
 
 // 按钮圆角
 .el-button {
   border-radius: 6px;
+}
+
+// 卡片阴影更柔和
+.el-card {
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid #E5E7EB;
+}
+
+// Alert 背景更浅
+.el-alert {
+  border-radius: 8px;
 }
