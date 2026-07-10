@@ -1,8 +1,13 @@
 <template>
   <div class="requirement-view">
     <div class="page-header">
-      <h2>采购需求分析</h2>
-      <p>AI 驱动的采购需求澄清，包含库存检查、预算验证和异常检测</p>
+      <div class="header-content">
+        <h2>采购需求分析</h2>
+        <p>AI 驱动的采购需求澄清，包含库存检查、预算验证和异常检测</p>
+      </div>
+      <el-button text @click="goBack" class="back-btn">
+        <el-icon><ArrowLeft /></el-icon> 返回 AI 对话
+      </el-button>
     </div>
 
     <div class="content-layout">
@@ -160,12 +165,15 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import type { RequirementResult, StockOverview, BudgetStatus } from '@/types/requirement'
 
 const authStore = useAuthStore()
+const router = useRouter()
 const { isStreaming, content, startStream } = useSSE()
 
 const queryText = ref('')
@@ -173,6 +181,10 @@ const analyzing = ref(false)
 const result = ref<RequirementResult | null>(null)
 const stockData = ref<StockOverview[]>([])
 const budgetData = ref<BudgetStatus | null>(null)
+
+function goBack() {
+  router.push('/chat')
+}
 
 async function doAnalyze() {
   const text = queryText.value.trim()
@@ -258,9 +270,19 @@ function formatMoney(n: number): string {
 
 .page-header {
   margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 
-  h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
-  p { font-size: 14px; color: #6b7280; margin: 0; }
+  .header-content {
+    h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
+    p { font-size: 14px; color: #6b7280; margin: 0; }
+  }
+
+  .back-btn {
+    color: #6b7280;
+    &:hover { color: #014db2; }
+  }
 }
 
 .content-layout {

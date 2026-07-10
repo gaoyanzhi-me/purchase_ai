@@ -1,8 +1,13 @@
 <template>
   <div class="supplier-view">
     <div class="page-header">
-      <h2>供应商评估</h2>
-      <p>AI 驱动的六维度供应商评估，包含价格、交付、质量、售后、资质、历史合作</p>
+      <div class="header-content">
+        <h2>供应商评估</h2>
+        <p>AI 驱动的六维度供应商评估，包含价格、交付、质量、售后、资质、历史合作</p>
+      </div>
+      <el-button text @click="goBack" class="back-btn">
+        <el-icon><ArrowLeft /></el-icon> 返回 AI 对话
+      </el-button>
     </div>
 
     <div class="supplier-input-card">
@@ -129,16 +134,23 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import type { SupplierEvaluation, SupplierRankItem } from '@/types/supplier'
 
 const authStore = useAuthStore()
+const router = useRouter()
 const { isStreaming, content, error, startStream } = useSSE()
 
 const queryText = ref('')
 const evaluating = ref(false)
+
+function goBack() {
+  router.push('/chat')
+}
 
 interface EvalResultData {
   rankings: SupplierRankItem[]
@@ -253,9 +265,19 @@ function riskLevelType(level: string): string {
 
 .page-header {
   margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 
-  h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
-  p { font-size: 14px; color: #6b7280; margin: 0; }
+  .header-content {
+    h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
+    p { font-size: 14px; color: #6b7280; margin: 0; }
+  }
+
+  .back-btn {
+    color: #6b7280;
+    &:hover { color: #014db2; }
+  }
 }
 
 .supplier-input-card {

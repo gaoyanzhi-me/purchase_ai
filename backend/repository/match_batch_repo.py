@@ -13,7 +13,7 @@ class MatchBatchRepo(BaseRepository[MatchBatch]):
     """匹配批次 Repository"""
 
     def __init__(self, db: AsyncSession):
-        super().__init__(db, MatchBatch)
+        super().__init__(MatchBatch, db)
 
     async def get_by_batch_no(self, batch_no: str) -> Optional[MatchBatch]:
         stmt = select(MatchBatch).where(MatchBatch.batch_no == batch_no)
@@ -44,7 +44,7 @@ class MatchDocumentRepo(BaseRepository[MatchDocument]):
     """匹配文档 Repository"""
 
     def __init__(self, db: AsyncSession):
-        super().__init__(db, MatchDocument)
+        super().__init__(MatchDocument, db)
 
     async def list_by_batch(self, batch_id: int) -> List[MatchDocument]:
         stmt = select(MatchDocument).where(MatchDocument.batch_id == batch_id)
@@ -66,7 +66,7 @@ class MatchDiscrepancyRepo(BaseRepository[MatchDiscrepancy]):
     """匹配差异 Repository"""
 
     def __init__(self, db: AsyncSession):
-        super().__init__(db, MatchDiscrepancy)
+        super().__init__(MatchDiscrepancy, db)
 
     async def list_by_batch(self, batch_id: int) -> List[MatchDiscrepancy]:
         stmt = select(MatchDiscrepancy).where(MatchDiscrepancy.batch_id == batch_id)

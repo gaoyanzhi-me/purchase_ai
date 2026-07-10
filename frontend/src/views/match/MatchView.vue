@@ -1,8 +1,13 @@
 <template>
   <div class="match-view">
     <div class="page-header">
-      <h2>三单匹配</h2>
-      <p>上传采购订单、入库单、发票，AI 自动提取字段并完成四维比对</p>
+      <div class="header-content">
+        <h2>三单匹配</h2>
+        <p>上传采购订单、入库单、发票，AI 自动提取字段并完成四维比对</p>
+      </div>
+      <el-button text @click="goBack" class="back-btn">
+        <el-icon><ArrowLeft /></el-icon> 返回 AI 对话
+      </el-button>
     </div>
 
     <el-tabs v-model="activeTab" class="match-tabs">
@@ -242,8 +247,9 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { UploadFilled } from '@element-plus/icons-vue'
+import { UploadFilled, ArrowLeft } from '@element-plus/icons-vue'
 import {
   getMatchHistoryApi,
   getMatchDetailApi,
@@ -255,6 +261,11 @@ import {
 
 const activeTab = ref('upload')
 const matching = ref(false)
+const router = useRouter()
+
+function goBack() {
+  router.push('/chat')
+}
 
 // Upload
 const files = reactive<{ po: File | null; receipt: File | null; invoice: File | null }>({
@@ -357,18 +368,31 @@ onMounted(() => {
 
 .page-header {
   margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 
-  h2 {
-    font-size: 20px;
-    font-weight: 700;
-    color: #0a1628;
-    margin: 0 0 6px;
+  .header-content {
+    h2 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0a1628;
+      margin: 0 0 6px;
+    }
+
+    p {
+      font-size: 14px;
+      color: #6b7280;
+      margin: 0;
+    }
   }
 
-  p {
-    font-size: 14px;
+  .back-btn {
     color: #6b7280;
-    margin: 0;
+
+    &:hover {
+      color: #014db2;
+    }
   }
 }
 
