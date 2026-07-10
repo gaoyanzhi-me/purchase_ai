@@ -94,7 +94,8 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         返回 None 表示降级（Redis 不可用），走正常流程。
         """
         try:
-            from backend.core.redis import redis_client
+            from backend.core.redis import get_redis
+            r = await get_redis()
         except Exception:
             logger.warning("Redis 不可用，幂等降级放行")
             return None
@@ -102,17 +103,17 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         key = f"{self.IDEMPOTENT_REDIS_PREFIX}{request_id}"
 
         # Step A: 原子抢占处理锁
-        acquired = await self._try_acquire_lock(redis_client, key)
+        acquired = await self._try_acquire_lock(r, key)
         if acquired is None:
             # Redis 操作失败，降级放行
             return None
 
         if acquired:
             # ✅ 抢到锁 → 处理请求 → 写结果
-            return await self._process_and_cache(redis_client, key, request, call_next)
+            return await self._process_and_cache(r, key, request, call_next)
         else:
             # ❌ 未抢到 → 轮询等待结果
-            return await self._wait_for_result(redis_client, key, request_id)
+            return await self._wait_for_result(r, key, request_id)
 
     async def _try_acquire_lock(self, redis_client, key: str) -> Optional[bool]:
         """尝试获取分布式锁（SETNX）

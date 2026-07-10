@@ -23,10 +23,28 @@ function toCamelCase(obj: unknown): unknown {
   return result
 }
 
-/** 登录 — 请求体 snake_case/camelCase 后端均兼容，响应统一转 camelCase */
+/**
+ * 登录 — 兼容旧后端 flat 格式和新后端嵌套 userInfo 格式
+ *
+ * 旧格式: { userId, username, email, avatar, accessToken, refreshToken, ... }
+ * 新格式: { accessToken, refreshToken, userInfo: { userId, username, role } }
+ */
 export async function loginApi(params: LoginParams): Promise<LoginResponse> {
   const response = await api.post('/auth/login', params)
-  return toCamelCase(response) as LoginResponse
+  const normalized = toCamelCase(response) as Record<string, unknown> & {
+    userInfo?: { userId: number; username: string; role: string }
+  }
+
+  // 兼容旧后端 flat 格式：把顶层 userId/username 组装成 userInfo
+  if (!normalized.userInfo && typeof normalized.userId === 'number') {
+    normalized.userInfo = {
+      userId: normalized.userId as number,
+      username: (normalized.username as string) || '',
+      role: '',
+    }
+  }
+
+  return normalized as unknown as LoginResponse
 }
 
 /** 刷新 Token — 请求体 camelCase，响应统一转 camelCase */

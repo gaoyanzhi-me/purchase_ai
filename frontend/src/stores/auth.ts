@@ -41,16 +41,20 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(credentials: LoginParams): Promise<LoginResponse> {
     const response = await loginApi(credentials)
     setToken(response.accessToken, response.refreshToken)
-    // 登录响应只有简要用户信息（userId, username, role）
-    // 完整的权限信息通过 fetchUserInfo 获取
+    // 防御：兼容后端没有返回 userInfo 的极端情况
+    const userInfoItem = response.userInfo || {
+      userId: 0,
+      username: credentials.username,
+      role: '',
+    }
     setUser({
-      userId: response.userInfo.userId,
-      username: response.userInfo.username,
+      userId: userInfoItem.userId,
+      username: userInfoItem.username || credentials.username,
       email: '',
       phone: null,
       avatar: null,
       isActive: true,
-      roles: [response.userInfo.role],
+      roles: userInfoItem.role ? [userInfoItem.role] : [],
       permissions: [],
       lastLoginAt: null,
       createdAt: '',
