@@ -2,7 +2,12 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-logo">
-        <div class="logo-icon">采</div>
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" stroke="currentColor" stroke-width="1.5" fill="none"/>
+            <path d="M12 6v6l4 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
       </div>
       <h1 class="login-title">采购智能 AI Agent 平台</h1>
       <p class="login-subtitle">智能化采购管理，驱动企业决策</p>
@@ -10,9 +15,10 @@
         ref="formRef"
         :model="loginForm"
         :rules="rules"
+        label-position="top"
         @keyup.enter="handleLogin"
       >
-        <el-form-item prop="username" label="用户名">
+        <el-form-item prop="username">
           <el-input
             v-model="loginForm.username"
             placeholder="请输入用户名"
@@ -20,7 +26,7 @@
             size="large"
           />
         </el-form-item>
-        <el-form-item prop="password" label="密码">
+        <el-form-item prop="password">
           <el-input
             v-model="loginForm.password"
             type="password"
@@ -103,69 +109,117 @@ async function handleLogin() {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, #014db2 0%, #001645 100%);
+  padding: 24px;
+  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 50%, #e0f2f1 100%);
 }
 
 .login-card {
-  width: 420px;
-  padding: 48px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
+  width: 100%;
+  max-width: 400px;
+  padding: 44px 40px 40px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(0, 150, 136, 0.15), 0 8px 24px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(10px);
 }
 
 .login-logo {
   display: flex;
   justify-content: center;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 
   .logo-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 10px;
-    background: #014db2;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #26c6da 0%, #4db6ac 100%);
     color: #fff;
-    font-size: 22px;
-    font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 8px 20px rgba(38, 198, 218, 0.3);
+
+    svg {
+      width: 28px;
+      height: 28px;
+    }
   }
 }
 
 .login-title {
   text-align: center;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
-  color: #0a1628;
+  color: #006064;
   margin: 0 0 8px;
+  letter-spacing: 0.5px;
 }
 
 .login-subtitle {
   text-align: center;
   font-size: 14px;
-  color: #6b7280;
-  margin: 0 0 28px;
+  color: #4b636e;
+  margin: 0 0 32px;
 }
 
-:deep(.el-form-item__label) {
-  color: #0a1628;
-  font-weight: 500;
+:deep(.el-form) {
+  .el-form-item {
+    margin-bottom: 20px;
+  }
+
+  .el-form-item__label {
+    color: #006064;
+    font-weight: 500;
+    padding-bottom: 4px;
+  }
 }
 
 :deep(.el-input__wrapper) {
-  background-color: #f9f9f9;
-  box-shadow: 0 0 0 1px #e5e7eb inset;
+  background-color: #f7fbfc;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #b2dfdb inset;
+  padding: 0 14px;
 
   &.is-focus {
-    box-shadow: 0 0 0 1px #014db2 inset;
+    box-shadow: 0 0 0 1px #26c6da inset, 0 0 0 4px rgba(38, 198, 218, 0.1);
   }
+}
+
+:deep(.el-input__inner) {
+  color: #263238;
+  height: 46px;
+
+  &::placeholder {
+    color: #90a4ae;
+  }
+}
+
+:deep(.el-input__icon) {
+  color: #80cbc4;
 }
 
 .login-button {
   width: 100%;
   margin-top: 8px;
-  border-radius: 8px;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  border: none;
+  background: linear-gradient(135deg, #26c6da 0%, #4db6ac 100%);
+  box-shadow: 0 8px 20px rgba(38, 198, 218, 0.3);
+  transition: transform 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 24px rgba(38, 198, 218, 0.38);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
 }
 
 .login-error {

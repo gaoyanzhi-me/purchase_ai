@@ -107,14 +107,16 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
     def _generate_uuid7() -> str:
         """生成 UUID7（前 48 位为毫秒时间戳，天然按时间排序）"""
         ts = int(time.time() * 1000)
-        # UUID7 layout: time_low(32) | time_mid(16) | ver(4) | time_hi(12) | var(2) | rand(62)
-        rand = uuid.uuid4()
+        rand = uuid.uuid4().int
+        # UUID fields: time_low(32), time_mid(16), time_hi_and_version(16),
+        #              clock_seq_hi_and_reserved(8), clock_seq_low(8), node(48)
         uuid7 = uuid.UUID(fields=(
             ts & 0xFFFFFFFF,                    # time_low
             (ts >> 32) & 0xFFFF,                # time_mid
             0x7000 | ((ts >> 48) & 0x0FFF),     # ver=7 + time_hi
-            0x8000 | (rand.int & 0x3FFF),       # var=10
-            (rand.int >> 48) & 0xFFFFFFFFFFFF,  # rand
+            0x80 | ((rand >> 56) & 0x3F),       # var=10 + clock_seq_hi
+            (rand >> 48) & 0xFF,                # clock_seq_low
+            rand & 0xFFFFFFFFFFFF,              # node
         ))
         return str(uuid7)
 
