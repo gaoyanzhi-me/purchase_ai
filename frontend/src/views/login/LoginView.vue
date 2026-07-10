@@ -3,9 +3,11 @@
     <div class="login-card">
       <div class="login-logo">
         <div class="logo-icon">
-          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" stroke="currentColor" stroke-width="1.5" fill="none"/>
-            <path d="M12 6v6l4 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="12" width="8" height="14" rx="1.5" fill="currentColor" opacity="0.7"/>
+            <rect x="12" y="6" width="8" height="20" rx="1.5" fill="currentColor" opacity="0.85"/>
+            <rect x="20" y="9" width="8" height="17" rx="1.5" fill="currentColor"/>
+            <path d="M4 26L12 14L20 20L28 9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
           </svg>
         </div>
       </div>
@@ -110,7 +112,7 @@ async function handleLogin() {
   align-items: center;
   min-height: 100vh;
   padding: 24px;
-  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 50%, #e0f2f1 100%);
+  background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 40%, #e0f2f1 100%);
 }
 
 .login-card {
@@ -120,7 +122,7 @@ async function handleLogin() {
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: 20px;
-  box-shadow: 0 20px 60px rgba(0, 150, 136, 0.15), 0 8px 24px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 20px 60px rgba(0, 150, 136, 0.12), 0 8px 24px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(10px);
 }
 
@@ -135,15 +137,12 @@ async function handleLogin() {
     border-radius: 16px;
     background: linear-gradient(135deg, #26c6da 0%, #4db6ac 100%);
     color: #fff;
+    font-size: 24px;
+    font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
     box-shadow: 0 8px 20px rgba(38, 198, 218, 0.3);
-
-    svg {
-      width: 28px;
-      height: 28px;
-    }
   }
 }
 

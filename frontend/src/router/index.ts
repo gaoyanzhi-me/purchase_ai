@@ -21,6 +21,7 @@ declare module 'vue-router' {
 
 /**
  * 路由表定义
+ * 使用嵌套路由：AppLayout 作为父级布局，所有业务页面作为子路由
  */
 const routes: RouteRecordRaw[] = [
   {
@@ -38,48 +39,58 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: '/chat',
-    name: 'Chat',
-    component: () => import('@/views/chat/ChatView.vue'),
+    path: '/',
+    component: () => import('@/components/layout/AppLayout.vue'),
     meta: {
-      title: 'AI 对话',
       requiresAuth: true,
       guestOnly: false,
-      icon: 'ChatDotSquare',
     },
-  },
-  {
-    path: '/requirement',
-    name: 'Requirement',
-    component: () => import('@/views/requirement/RequirementView.vue'),
-    meta: {
-      title: '需求分析',
-      requiresAuth: true,
-      guestOnly: false,
-      icon: 'Document',
-    },
-  },
-  {
-    path: '/supplier',
-    name: 'Supplier',
-    component: () => import('@/views/supplier/SupplierView.vue'),
-    meta: {
-      title: '供应商评估',
-      requiresAuth: true,
-      guestOnly: false,
-      icon: 'UserFilled',
-    },
-  },
-  {
-    path: '/match',
-    name: 'Match',
-    component: () => import('@/views/match/MatchView.vue'),
-    meta: {
-      title: '三单匹配',
-      requiresAuth: true,
-      guestOnly: false,
-      icon: 'Files',
-    },
+    children: [
+      {
+        path: 'chat',
+        name: 'Chat',
+        component: () => import('@/views/chat/ChatView.vue'),
+        meta: {
+          title: 'AI 对话',
+          requiresAuth: true,
+          guestOnly: false,
+          icon: 'ChatDotSquare',
+        },
+      },
+      {
+        path: 'requirement',
+        name: 'Requirement',
+        component: () => import('@/views/requirement/RequirementView.vue'),
+        meta: {
+          title: '需求分析',
+          requiresAuth: true,
+          guestOnly: false,
+          icon: 'Document',
+        },
+      },
+      {
+        path: 'supplier',
+        name: 'Supplier',
+        component: () => import('@/views/supplier/SupplierView.vue'),
+        meta: {
+          title: '供应商评估',
+          requiresAuth: true,
+          guestOnly: false,
+          icon: 'UserFilled',
+        },
+      },
+      {
+        path: 'match',
+        name: 'Match',
+        component: () => import('@/views/match/MatchView.vue'),
+        meta: {
+          title: '三单匹配',
+          requiresAuth: true,
+          guestOnly: false,
+          icon: 'Files',
+        },
+      },
+    ],
   },
   {
     path: '/:pathMatch(.*)*',

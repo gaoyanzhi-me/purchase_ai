@@ -2,12 +2,17 @@
   <div class="supplier-view">
     <div class="page-header">
       <div class="header-content">
-        <h2>供应商评估</h2>
+        <h2>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#006064" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+            <path d="M16 3.13a4 4 0 010 7.75"/>
+          </svg>
+          供应商评估
+        </h2>
         <p>AI 驱动的六维度供应商评估，包含价格、交付、质量、售后、资质、历史合作</p>
       </div>
-      <el-button text @click="goBack" class="back-btn">
-        <el-icon><ArrowLeft /></el-icon> 返回 AI 对话
-      </el-button>
     </div>
 
     <div class="supplier-input-card">
@@ -125,7 +130,14 @@
 
     <!-- 空状态 -->
     <div v-if="!evalResult && !evaluating" class="empty-state">
-      <div class="empty-icon">供</div>
+      <div class="empty-icon">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+          <path d="M16 3.13a4 4 0 010 7.75"/>
+        </svg>
+      </div>
       <div class="empty-title">开始供应商评估</div>
       <div class="empty-desc">输入评估需求，AI 将自动分析供应商的多维度数据并给出排名</div>
     </div>
@@ -134,23 +146,16 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import type { SupplierEvaluation, SupplierRankItem } from '@/types/supplier'
 
 const authStore = useAuthStore()
-const router = useRouter()
 const { isStreaming, content, error, startStream } = useSSE()
 
 const queryText = ref('')
 const evaluating = ref(false)
-
-function goBack() {
-  router.push('/chat')
-}
 
 interface EvalResultData {
   rankings: SupplierRankItem[]
@@ -265,18 +270,10 @@ function riskLevelType(level: string): string {
 
 .page-header {
   margin-bottom: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 
   .header-content {
     h2 { font-size: 20px; font-weight: 700; color: #0a1628; margin: 0 0 6px; }
     p { font-size: 14px; color: #6b7280; margin: 0; }
-  }
-
-  .back-btn {
-    color: #6b7280;
-    &:hover { color: #014db2; }
   }
 }
 
@@ -398,9 +395,8 @@ function riskLevelType(level: string): string {
   .empty-icon {
     width: 64px; height: 64px;
     border-radius: 50%;
-    background: #eff6ff;
-    color: #014db2;
-    font-size: 22px; font-weight: 700;
+    background: #e0f7fa;
+    color: #26c6da;
     display: flex; align-items: center; justify-content: center;
   }
 

@@ -1,34 +1,51 @@
 <template>
   <div class="app-layout">
-    <el-container style="height: 100vh">
-      <!-- 侧边栏 -->
-      <el-aside width="260px" class="app-sidebar">
-        <!-- Logo -->
-        <div class="sidebar-header">
-          <div class="sidebar-logo">
-            <span class="logo-icon">采</span>
+    <!-- 第一栏：左侧常驻菜单栏 -->
+    <aside class="menu-bar">
+      <!-- Logo -->
+      <div class="menu-logo" @click="router.push('/chat')">
+        <span class="logo-icon">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </span>
+        <span class="logo-text">采购智能 AI Agent</span>
+      </div>
+
+      <!-- 导航菜单 -->
+      <nav class="menu-nav">
+        <router-link
+          v-for="item in navItems"
+          :key="item.path"
+          :to="item.path"
+          :class="['menu-item', { active: isActive(item.path) }]"
+        >
+          <span class="menu-icon-wrap" v-html="item.svg"></span>
+          <span class="menu-label">{{ item.label }}</span>
+        </router-link>
+      </nav>
+
+      <!-- 底部用户 -->
+      <div class="menu-footer">
+        <div class="footer-user">
+          <el-avatar :size="32" :src="avatarUrl" />
+          <div class="footer-info">
+            <span class="footer-name">{{ authStore.user?.username || '用户' }}</span>
+            <span class="footer-role">采购专员</span>
           </div>
-          <h3>采购智能 AI Agent</h3>
         </div>
+        <el-button text class="footer-logout" @click="handleLogout">
+          <el-icon :size="16"><SwitchButton /></el-icon>
+        </el-button>
+      </div>
+    </aside>
 
-        <!-- 导航菜单 -->
-        <div class="sidebar-nav">
-          <router-link
-            v-for="item in navItems"
-            :key="item.path"
-            :to="item.path"
-            :class="['nav-item', { active: isActive(item.path) }]"
-          >
-            <el-icon><component :is="item.icon" /></el-icon>
-            <span>{{ item.label }}</span>
-          </router-link>
-        </div>
-
-        <div class="sidebar-divider" />
-
-        <!-- 会话列表（仅在聊天页显示） -->
+    <!-- 第二栏：可折叠会话历史（仅在聊天页显示） -->
+    <transition name="session-slide">
+      <div v-if="showSessionList && !appStore.sessionListCollapsed" class="session-panel">
         <SessionList
-          v-if="showSessionList"
           :sessions="sessionStore.sessions"
           :current-session-id="sessionStore.currentSessionId"
           :loading="sessionLoading"
@@ -37,58 +54,54 @@
           @delete-session="handleDeleteSession"
           @refresh="loadSessions"
         />
+      </div>
+    </transition>
 
-        <!-- 底部用户 -->
-        <div class="sidebar-footer">
-          <div class="sidebar-user">
-            <el-avatar :size="32" icon="User" />
-            <div class="user-text">
-              <span class="username">{{ authStore.user?.username || '用户' }}</span>
-              <span class="user-role">采购专员</span>
-            </div>
-          </div>
-          <el-button text type="info" size="small" @click="handleLogout">
-            <el-icon><SwitchButton /></el-icon>
-          </el-button>
+    <!-- 会话历史折叠/展开按钮（仅在聊天页显示） -->
+    <div v-if="showSessionList" class="session-toggle" @click="appStore.toggleSessionList()">
+      <el-icon :size="14">
+        <Fold v-if="!appStore.sessionListCollapsed" />
+        <Expand v-else />
+      </el-icon>
+    </div>
+
+    <!-- 第三栏：右侧内容区 -->
+    <main class="content-area">
+      <!-- 顶部条 -->
+      <header class="content-header">
+        <div class="header-left">
+          <span class="header-title">{{ currentPageTitle }}</span>
         </div>
-      </el-aside>
+        <div class="header-right">
+          <el-dropdown @command="handleCommand">
+            <span class="user-info">
+              <el-avatar :size="28" :src="avatarUrl" />
+              <span class="username">{{ authStore.user?.username || '用户' }}</span>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </header>
 
-      <!-- 主内容区 -->
-      <el-container>
-        <el-header class="app-header">
-          <div class="header-left">
-            <span class="header-title">{{ currentPageTitle }}</span>
-          </div>
-          <div class="header-right">
-            <el-dropdown @command="handleCommand">
-              <span class="user-info">
-                <el-avatar :size="28" icon="User" />
-                <span class="username">{{ authStore.user?.username || '用户' }}</span>
-              </span>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="logout">退出登录</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
-        </el-header>
-        <el-main class="app-main">
-          <router-view />
-        </el-main>
-      </el-container>
-    </el-container>
+      <!-- 内容区 -->
+      <div class="content-body">
+        <router-view />
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import {
-  ChatDotSquare, Document, UserFilled, Files, SwitchButton,
-} from '@element-plus/icons-vue'
+import { SwitchButton, Fold, Expand } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
+import { useAppStore } from '@/stores/app'
 import SessionList from '@/components/chat/SessionList.vue'
 import { listSessionsApi, deleteSessionApi } from '@/api/session'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -97,13 +110,30 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const sessionStore = useChatStore()
+const appStore = useAppStore()
 const sessionLoading = ref(false)
 
 const navItems = [
-  { path: '/chat', label: 'AI 对话', icon: 'ChatDotSquare' },
-  { path: '/requirement', label: '需求分析', icon: 'Document' },
-  { path: '/supplier', label: '供应商评估', icon: 'UserFilled' },
-  { path: '/match', label: '三单匹配', icon: 'Files' },
+  {
+    path: '/chat',
+    label: 'AI 对话',
+    svg: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 10a1 1 0 012 0v4"/><path d="M15 10a1 1 0 00-2 0v4"/><path d="M9 16c0 0 1.5-2 3-2s3 2 3 2"/></svg>',
+  },
+  {
+    path: '/requirement',
+    label: '需求分析',
+    svg: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="12" y2="17"/><path d="M7 7h10v4H7z" stroke-width="1"/></svg>',
+  },
+  {
+    path: '/supplier',
+    label: '供应商评估',
+    svg: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/><path d="M12 7l-1 3 2.5 1.5L12 13l1 3" stroke-width="1"/></svg>',
+  },
+  {
+    path: '/match',
+    label: '三单匹配',
+    svg: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/><line x1="8" y1="8" x2="10" y2="8" stroke-width="1.2"/><path d="M8 20l3-3 2 2 3-4" stroke-width="1.2"/></svg>',
+  },
 ]
 
 const showSessionList = computed(() => route.path === '/chat')
@@ -111,6 +141,11 @@ const showSessionList = computed(() => route.path === '/chat')
 const currentPageTitle = computed(() => {
   const item = navItems.find(n => n.path === route.path)
   return item?.label || '采购智能 AI Agent'
+})
+
+const avatarUrl = computed(() => {
+  const name = encodeURIComponent(authStore.user?.username || '用户')
+  return `https://ui-avatars.com/api/?name=${name}&background=26C6DA&color=fff&size=64&bold=true`
 })
 
 function isActive(path: string): boolean {
@@ -129,7 +164,7 @@ async function loadSessions() {
       created_at: item.created_at || '',
       last_active_at: item.last_message_at || item.updated_at || '',
     }))
-  } catch (err) {
+  } catch {
     // Silent fail on session load
   } finally {
     sessionLoading.value = false
@@ -172,139 +207,230 @@ function handleCommand(command: string) {
   if (command === 'logout') handleLogout()
 }
 
+// 进入聊天页时加载会话列表
+watch(showSessionList, (visible) => {
+  if (visible) {
+    loadSessions()
+  }
+}, { immediate: true })
+
 onMounted(() => {
-  loadSessions()
+  if (showSessionList.value) {
+    loadSessions()
+  }
 })
 </script>
 
 <style scoped lang="scss">
 .app-layout {
-  height: 100vh;
-}
-
-.app-sidebar {
-  background: #fff;
-  border-right: 1px solid #e5e7eb;
   display: flex;
-  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
   overflow: hidden;
 }
 
-.sidebar-header {
-  height: 56px;
+/* ===== 第一栏：菜单栏 ===== */
+.menu-bar {
+  width: 200px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #e0f7fa 0%, #e0f2f1 100%);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0;
+  z-index: 100;
+  border-right: 1px solid #b2dfdb;
+}
+
+.menu-logo {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  border-bottom: 1px solid #f3f4f6;
-  flex-shrink: 0;
-
-  .sidebar-logo {
-    width: 32px; height: 32px;
-    border-radius: 8px;
-    background: #014db2;
-    display: flex; align-items: center; justify-content: center;
-  }
+  margin-bottom: 20px;
+  cursor: pointer;
 
   .logo-icon {
-    color: #fff;
-    font-size: 16px;
-    font-weight: 700;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #26c6da, #4db6ac);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 
-  h3 {
-    color: #0a1628;
-    font-size: 15px;
+  .logo-text {
+    color: #006064;
+    font-size: 13px;
     font-weight: 600;
-    margin: 0;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
-.sidebar-nav {
-  padding: 12px 8px;
-  flex-shrink: 0;
+.menu-nav {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  width: 100%;
+  padding: 0 10px;
 }
 
-.nav-item {
+.menu-item {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
   text-decoration: none;
-  color: #6b7280;
+  color: #4b636e;
   font-size: 14px;
   font-weight: 500;
   transition: all 0.15s;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  min-height: 44px;
 
   &:hover {
-    background: #f3f4f6;
-    color: #374151;
+    background: rgba(38, 198, 218, 0.08);
+    color: #006064;
   }
 
   &.active {
-    background: #eff6ff;
-    color: #014db2;
+    background: linear-gradient(135deg, #26c6da, #4db6ac);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(38, 198, 218, 0.25);
+  }
+
+  .menu-label {
+    white-space: nowrap;
+  }
+
+  .menu-icon-wrap {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 }
 
-.sidebar-divider {
-  height: 1px;
-  background: #e5e7eb;
-  margin: 4px 12px;
-  flex-shrink: 0;
-}
-
-.sidebar-footer {
-  height: 56px;
-  border-top: 1px solid #e5e7eb;
-  padding: 0 16px;
+.menu-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-shrink: 0;
+  padding: 12px 16px;
+  border-top: 1px solid #b2dfdb;
+}
 
-  .sidebar-user {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+.footer-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.footer-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  .footer-name {
+    font-size: 13px;
+    color: #006064;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .user-text {
-    display: flex;
-    flex-direction: column;
-
-    .username {
-      font-size: 14px;
-      color: #0a1628;
-      font-weight: 500;
-    }
-
-    .user-role {
-      font-size: 11px;
-      color: #9ca3af;
-    }
+  .footer-role {
+    font-size: 11px;
+    color: #80cbc4;
   }
 }
 
-.app-header {
+.footer-logout {
+  color: #80cbc4;
+  padding: 6px;
+  flex-shrink: 0;
+
+  &:hover {
+    color: #e57373;
+  }
+}
+
+/* ===== 第二栏：会话历史 ===== */
+.session-panel {
+  width: 280px;
+  flex-shrink: 0;
+  background: #fff;
+  border-right: 1px solid #e0f2f1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.session-toggle {
+  width: 20px;
+  flex-shrink: 0;
+  background: #f7fbfc;
+  border-right: 1px solid #e0f2f1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #80cbc4;
+  transition: all 0.15s;
+
+  &:hover {
+    background: #e0f7fa;
+    color: #006064;
+  }
+}
+
+/* session-slide transition */
+.session-slide-enter-active,
+.session-slide-leave-active {
+  transition: width 0.25s ease, opacity 0.25s ease;
+  overflow: hidden;
+}
+
+.session-slide-enter-from,
+.session-slide-leave-to {
+  width: 0;
+  opacity: 0;
+}
+
+/* ===== 第三栏：内容区 ===== */
+.content-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #f7fbfc;
+}
+
+.content-header {
+  height: 56px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: #fff;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e0f2f1;
   padding: 0 24px;
-  height: 56px;
 }
 
 .header-title {
   font-size: 16px;
   font-weight: 600;
-  color: #0a1628;
+  color: #006064;
 }
 
 .header-right {
@@ -320,13 +446,14 @@ onMounted(() => {
 
   .username {
     font-size: 14px;
-    color: #374151;
+    color: #4b636e;
   }
 }
 
-.app-main {
-  background: #f9f9f9;
-  padding: 0;
+.content-body {
+  flex: 1;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 </style>

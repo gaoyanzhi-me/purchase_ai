@@ -34,4 +34,4 @@ async def stream_output_node(state: MainGraphState) -> dict:
         logger.debug("流式输出为空，使用默认输出")
 
     logger.debug(f"流式输出完成: length={len(output)}")
-    return {"last_node": "stream_output"}
+    return {"stream_output": output, "last_node": "stream_output"}

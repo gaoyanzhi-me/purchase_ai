@@ -133,6 +133,17 @@ class GraphService:
                                 "file_name": os.path.basename(report_path),
                             }
 
+                    # 从 stream_output 节点提取（未知意图友好提示等，仅在尚未流式输出时）
+                    if node_name == "stream_output" and isinstance(output, dict) and total_tokens == 0:
+                        text = output.get("stream_output", "")
+                        if text:
+                            for char in text:
+                                yield {
+                                    "type": "token",
+                                    "content": char,
+                                }
+                                total_tokens += 1
+
                     if node_name and node_name != "LangGraph":
                         yield {
                             "type": "node_end",

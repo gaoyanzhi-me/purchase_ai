@@ -1,7 +1,11 @@
-// ===== 主色系（浅色系 / 深蓝品牌色） =====
-$color-primary: #014DB2;
-$color-primary-light: #1E6FDB;
-$color-primary-dark: #003A87;
+// ===== 主色系（浅青色渐变主题） =====
+$color-primary: #26C6DA;
+$color-primary-light: #4DD0E1;
+$color-primary-dark: #0097A7;
+$color-primary-gradient: linear-gradient(135deg, #26C6DA 0%, #4DB6AC 100%);
+
+// ===== 品牌深色 =====
+$color-brand-dark: #006064;
 
 // ===== 功能色 =====
 $color-success: #10B981;
@@ -10,18 +14,18 @@ $color-danger: #EF4444;
 $color-info: #6B7280;
 
 // ===== 中性色 =====
-$color-text-primary: #0A1628;
-$color-text-regular: #374151;
-$color-text-secondary: #6B7280;
-$color-text-placeholder: #9CA3AF;
+$color-text-primary: #263238;
+$color-text-regular: #4B636E;
+$color-text-secondary: #78909C;
+$color-text-placeholder: #90A4AE;
 
-$color-border: #D1D5DB;
-$color-border-light: #E5E7EB;
-$color-border-lighter: #F3F4F6;
+$color-border: #B2DFDB;
+$color-border-light: #E0F2F1;
+$color-border-lighter: #F0FAFA;
 
-$color-bg: #F9F9F9;
+$color-bg: #F7FBFC;
 $color-bg-white: #FFFFFF;
-$color-bg-dark: #014DB2;
+$color-bg-dark: #006064;
 
 // ===== 间距 =====
 $spacing-xs: 4px;
@@ -47,15 +51,16 @@ $border-radius-lg: 8px;
 $border-radius-xl: 12px;
 
 // ===== 阴影（克制柔和） =====
-$shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
-$shadow-base: 0 2px 8px rgba(0, 0, 0, 0.06);
-$shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08);
+$shadow-sm: 0 1px 3px rgba(0, 150, 136, 0.06);
+$shadow-base: 0 2px 8px rgba(0, 150, 136, 0.08);
+$shadow-lg: 0 8px 24px rgba(0, 150, 136, 0.1);
 
-// ===== 侧边栏（浅色主题） =====
-$sidebar-width: 260px;
-$sidebar-bg: #FFFFFF;
-$sidebar-text: #374151;
-$sidebar-active-text: #014DB2;
+// ===== 侧边栏（浅青色主题） =====
+$sidebar-width: 200px;
+$sidebar-bg: linear-gradient(180deg, #E0F7FA 0%, #E0F2F1 100%);
+$sidebar-text: #4B636E;
+$sidebar-active-text: #FFFFFF;
+$sidebar-active-bg: linear-gradient(135deg, #26C6DA, #4DB6AC);
 
 // ===== Header =====
 $header-height: 56px;

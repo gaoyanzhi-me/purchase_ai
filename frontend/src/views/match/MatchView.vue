@@ -2,12 +2,18 @@
   <div class="match-view">
     <div class="page-header">
       <div class="header-content">
-        <h2>三单匹配</h2>
+        <h2>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#006064" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+            <polyline points="10 9 9 9 8 9"/>
+          </svg>
+          三单匹配
+        </h2>
         <p>上传采购订单、入库单、发票，AI 自动提取字段并完成四维比对</p>
       </div>
-      <el-button text @click="goBack" class="back-btn">
-        <el-icon><ArrowLeft /></el-icon> 返回 AI 对话
-      </el-button>
     </div>
 
     <el-tabs v-model="activeTab" class="match-tabs">
@@ -247,9 +253,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { UploadFilled, ArrowLeft } from '@element-plus/icons-vue'
+import { UploadFilled } from '@element-plus/icons-vue'
 import {
   getMatchHistoryApi,
   getMatchDetailApi,
@@ -261,11 +266,6 @@ import {
 
 const activeTab = ref('upload')
 const matching = ref(false)
-const router = useRouter()
-
-function goBack() {
-  router.push('/chat')
-}
 
 // Upload
 const files = reactive<{ po: File | null; receipt: File | null; invoice: File | null }>({
@@ -368,9 +368,6 @@ onMounted(() => {
 
 .page-header {
   margin-bottom: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 
   .header-content {
     h2 {
@@ -384,14 +381,6 @@ onMounted(() => {
       font-size: 14px;
       color: #6b7280;
       margin: 0;
-    }
-  }
-
-  .back-btn {
-    color: #6b7280;
-
-    &:hover {
-      color: #014db2;
     }
   }
 }

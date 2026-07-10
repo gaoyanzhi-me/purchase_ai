@@ -1,48 +1,54 @@
 <template>
-  <AppLayout>
-    <div class="chat-view">
-      <!-- 消息区 -->
-      <div class="chat-messages" ref="messagesRef">
-        <!-- 最近记忆上下文 -->
-        <div v-if="recentMemories.length > 0" class="memory-context">
-          <div class="memory-header">
-            <el-icon :size="14"><Clock /></el-icon>
-            <span>最近对话</span>
-          </div>
-          <div class="memory-list">
-            <div
-              v-for="(mem, idx) in recentMemories"
-              :key="mem.session_id || idx"
-              class="memory-item"
-            >
-              <span class="memory-dot" />
-              <span class="memory-summary">{{ mem.summary }}</span>
-            </div>
+  <div class="chat-view">
+    <!-- 消息区 -->
+    <div class="chat-messages" ref="messagesRef">
+      <!-- 最近记忆上下文 -->
+      <div v-if="recentMemories.length > 0" class="memory-context">
+        <div class="memory-header">
+          <el-icon :size="14"><Clock /></el-icon>
+          <span>最近对话</span>
+        </div>
+        <div class="memory-list">
+          <div
+            v-for="(mem, idx) in recentMemories"
+            :key="mem.session_id || idx"
+            class="memory-item"
+          >
+            <span class="memory-dot" />
+            <span class="memory-summary">{{ mem.summary }}</span>
           </div>
         </div>
+      </div>
 
-        <div v-if="messages.length === 0" class="chat-empty">
-          <div class="empty-icon">
-            <el-icon :size="28"><ChatDotSquare /></el-icon>
-          </div>
-          <div class="empty-title">采购智能 AI Agent</div>
-          <div class="empty-desc">AI 驱动的采购助手，支持需求分析、供应商评估和三单匹配</div>
-          <div class="empty-suggestions">
-            <div
-              v-for="sg in suggestions"
-              :key="sg.text"
-              class="suggestion-item"
-              @click="sendQuickMessage(sg.text)"
-            >
-              <el-icon :size="14"><component :is="sg.icon" /></el-icon>
-              <span>{{ sg.label }}</span>
-            </div>
+      <!-- 空状态 -->
+      <div v-if="messages.length === 0 && !isStreaming" class="chat-empty">
+        <div class="empty-icon">
+          <svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="14" cy="14" r="11" stroke-width="1.5"/>
+            <path d="M9 18c0 0 2-2.5 5-2.5s5 2.5 5 2.5"/>
+            <circle cx="10" cy="11" r="1.2" fill="currentColor" stroke="none"/>
+            <circle cx="18" cy="11" r="1.2" fill="currentColor" stroke="none"/>
+            <path d="M14 8v4l2 1" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <div class="empty-title">采购智能 AI Agent</div>
+        <div class="empty-desc">AI 驱动的采购助手，支持需求分析、供应商评估和三单匹配</div>
+        <div class="empty-suggestions">
+          <div
+            v-for="sg in suggestions"
+            :key="sg.text"
+            class="suggestion-item"
+            @click="sendQuickMessage(sg.text)"
+          >
+            <el-icon :size="14"><component :is="sg.icon" /></el-icon>
+            <span>{{ sg.label }}</span>
           </div>
         </div>
+      </div>
 
+      <!-- 消息列表 -->
+      <template v-for="(msg, index) in messages" :key="msg.id || index">
         <MessageBubble
-          v-for="(msg, index) in messages"
-          :key="msg.id || index"
           :role="msg.role"
           :content="msg.content"
           :timestamp="msg.timestamp"
@@ -52,24 +58,23 @@
           :show-meta="true"
           @retry="retryLastMessage"
         />
+      </template>
 
-        <div ref="bottomRef" />
-      </div>
-
-      <!-- 输入区 -->
-      <ChatInput
-        :disabled="false"
-        :is-sending="isStreaming"
-        @send="handleSend"
-      />
+      <div ref="bottomRef" />
     </div>
-  </AppLayout>
+
+    <!-- 输入区 -->
+    <ChatInput
+      :disabled="false"
+      :is-sending="isStreaming"
+      @send="handleSend"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted } from 'vue'
-import { ChatDotSquare, Document, UserFilled, Files, Clock } from '@element-plus/icons-vue'
-import AppLayout from '@/components/layout/AppLayout.vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { Document, UserFilled, Files, Clock } from '@element-plus/icons-vue'
 import MessageBubble from '@/components/chat/MessageBubble.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import { useSSE } from '@/composables/useSSE'
@@ -77,10 +82,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import type { ChatMessage, ToolCallInfo, RecentMemory } from '@/types/chat'
 import { createSessionApi } from '@/api/session'
+import { getChatHistoryApi } from '@/api/chat'
+import { listSessionsApi } from '@/api/session'
 
 const authStore = useAuthStore()
 const chatStore = useChatStore()
-const { isStreaming, content, error: sseError, startStream, on: onSSE } = useSSE()
+const { isStreaming, content, error: sseError, startStream, on: onSSE, abort: abortSSE } = useSSE()
 
 const messagesRef = ref<HTMLElement>()
 const bottomRef = ref<HTMLElement>()
@@ -89,11 +96,37 @@ const messages = ref<ChatMessage[]>([])
 const toolCalls = ref<ToolCallInfo[]>([])
 const recentMemories = ref<RecentMemory[]>([])
 let lastAssistantIdx = -1
+let lastUserMessage = ''
+let lastUserFileIds: string[] = []
 
-// 注册 memory_context SSE 事件处理
+// 注册 SSE 事件处理
 onSSE('memory_context', (data: Record<string, unknown>) => {
   if (data.memories && Array.isArray(data.memories)) {
     recentMemories.value = data.memories as RecentMemory[]
+  }
+})
+
+onSSE('session', (data: Record<string, unknown>) => {
+  if (data.session_id) {
+    chatStore.currentSessionId = data.session_id as string
+    // 刷新会话列表
+    refreshSessionList()
+  }
+})
+
+onSSE('tool_call', (data: Record<string, unknown>) => {
+  toolCalls.value.push({
+    tool: data.tool as string || 'unknown',
+    params: (data.params as Record<string, unknown>) || {},
+    status: 'running',
+  })
+})
+
+onSSE('tool_result', (data: Record<string, unknown>) => {
+  if (toolCalls.value.length > 0) {
+    const last = toolCalls.value[toolCalls.value.length - 1]
+    last.result = data.result as Record<string, unknown>
+    last.status = 'completed'
   }
 })
 
@@ -109,6 +142,7 @@ function scrollToBottom() {
   })
 }
 
+// 监听流式内容变化，实时更新 assistant 消息
 watch(content, (newContent) => {
   if (lastAssistantIdx >= 0) {
     messages.value[lastAssistantIdx].content = newContent
@@ -116,6 +150,7 @@ watch(content, (newContent) => {
   scrollToBottom()
 })
 
+// 流式结束
 watch(isStreaming, (streaming) => {
   if (!streaming) {
     lastAssistantIdx = -1
@@ -124,11 +159,55 @@ watch(isStreaming, (streaming) => {
   }
 })
 
+// 错误处理
 watch(sseError, (err) => {
   if (err && lastAssistantIdx >= 0) {
     messages.value[lastAssistantIdx].content = ''
   }
 })
+
+async function refreshSessionList() {
+  try {
+    const res = await listSessionsApi()
+    chatStore.sessions = res.items.map(item => ({
+      session_id: item.session_id,
+      title: item.title || '新对话',
+      message_count: item.message_count || 0,
+      last_message: item.last_message || '',
+      created_at: item.created_at || '',
+      last_active_at: item.last_message_at || item.updated_at || '',
+    }))
+  } catch {
+    // silent
+  }
+}
+
+// 切换会话时加载历史消息
+watch(() => chatStore.currentSessionId, async (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    await loadHistory(newId)
+  }
+  if (!newId) {
+    messages.value = []
+    recentMemories.value = []
+  }
+})
+
+async function loadHistory(sessionId: string) {
+  try {
+    const res = await getChatHistoryApi(sessionId)
+    messages.value = res.items.map(item => ({
+      id: String(item.id),
+      role: item.role as 'user' | 'assistant',
+      content: item.content || '',
+      timestamp: new Date(item.created_at).getTime() || Date.now(),
+    }))
+    scrollToBottom()
+  } catch {
+    // 如果加载历史失败，保持空消息
+    messages.value = []
+  }
+}
 
 function sendQuickMessage(text: string) {
   handleSend(text, [])
@@ -141,6 +220,9 @@ async function handleSend(message: string, fileIds: string[]) {
   recentMemories.value = []
 
   const msgText = message || '请帮我分析上传的文件'
+  lastUserMessage = msgText
+  lastUserFileIds = fileIds
+
   const userMsg: ChatMessage = {
     id: Date.now().toString(36),
     role: 'user',
@@ -160,13 +242,14 @@ async function handleSend(message: string, fileIds: string[]) {
 
   scrollToBottom()
 
-  // Ensure we have a session
+  // 确保有 session
   let sessionId = chatStore.currentSessionId
   if (!sessionId) {
     try {
       const res = await createSessionApi({ title: msgText.substring(0, 50) })
       sessionId = res.session_id
       chatStore.currentSessionId = sessionId
+      refreshSessionList()
     } catch {
       sessionId = ''
     }
@@ -192,12 +275,29 @@ async function handleSend(message: string, fileIds: string[]) {
 
 function retryLastMessage() {
   if (messages.value.length < 2) return
-  const lastUserMsg = [...messages.value].reverse().find(m => m.role === 'user')
-  if (lastUserMsg) {
-    messages.value = messages.value.filter(m => m.role !== 'assistant' || m.content !== '')
-    handleSend(lastUserMsg.content, [])
+
+  // 移除最后一条空的 assistant 消息
+  const lastMsg = messages.value[messages.value.length - 1]
+  if (lastMsg && lastMsg.role === 'assistant' && !lastMsg.content) {
+    messages.value.pop()
+  }
+
+  // 重新发送
+  if (lastUserMessage) {
+    handleSend(lastUserMessage, lastUserFileIds)
   }
 }
+
+// 组件挂载时，如果有 session 则加载历史
+onMounted(async () => {
+  if (chatStore.currentSessionId) {
+    await loadHistory(chatStore.currentSessionId)
+  }
+})
+
+onUnmounted(() => {
+  abortSSE()
+})
 </script>
 
 <style scoped lang="scss">

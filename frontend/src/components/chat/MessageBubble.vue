@@ -2,9 +2,16 @@
   <div :class="['message-bubble-wrapper', role]">
     <div class="message-avatar">
       <div v-if="role === 'user'" class="avatar-user">
-        <el-icon><User /></el-icon>
+        <img :src="userAvatarUrl" alt="user" class="avatar-img" />
       </div>
-      <div v-else class="avatar-assistant">AI</div>
+      <div v-else class="avatar-assistant">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M7 16C7 16 9 14 12 14C15 14 17 16 17 16" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          <circle cx="9" cy="10" r="1" fill="currentColor"/>
+          <circle cx="15" cy="10" r="1" fill="currentColor"/>
+        </svg>
+      </div>
     </div>
     <div class="message-body">
       <div class="message-meta" v-if="showMeta">
@@ -36,10 +43,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { User, WarningFilled } from '@element-plus/icons-vue'
+import { WarningFilled } from '@element-plus/icons-vue'
 import MarkdownRenderer from '@/components/markdown/MarkdownRenderer.vue'
 import ToolCallCard from './ToolCallCard.vue'
 import type { ToolCallInfo } from '@/types/chat'
+import { useAuthStore } from '@/stores/auth'
 
 const props = withDefaults(defineProps<{
   role: 'user' | 'assistant' | 'system' | 'tool'
@@ -53,6 +61,13 @@ const props = withDefaults(defineProps<{
   isStreaming: false,
   showMeta: true,
   toolCalls: () => [],
+})
+
+const authStore = useAuthStore()
+
+const userAvatarUrl = computed(() => {
+  const name = encodeURIComponent(authStore.user?.username || '用户')
+  return `https://ui-avatars.com/api/?name=${name}&background=26C6DA&color=fff&size=36&bold=true`
 })
 
 defineEmits<{
@@ -93,25 +108,29 @@ const formatTime = computed(() => {
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: #014db2;
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 2px solid #26c6da;
   }
 
   .avatar-assistant {
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #eff6ff, #dbeafe);
-    color: #014db2;
+    background: linear-gradient(135deg, #e0f7fa, #b2ebf2);
+    color: #26c6da;
     font-size: 14px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
 }
 
