@@ -8,6 +8,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user, get_db
+from backend.core.response import success_response
 from backend.dto.requirement import (
     RequirementSaveRequest,
     RequirementStateResponse,
@@ -20,7 +21,7 @@ from backend.model.session import ChatSession
 router = APIRouter(prefix="/requirement", tags=["需求分析"])
 
 
-@router.post("/save", response_model=RequirementStateResponse)
+@router.post("/save")
 async def save_requirement_state(
     request: RequirementSaveRequest,
     current_user: dict = Depends(get_current_user),
@@ -57,13 +58,15 @@ async def save_requirement_state(
     await db.commit()
 
     logger.info(f"需求分析状态已保存: session={request.session_id}, stage={request.stage}")
-    return RequirementStateResponse(
-        session_id=request.session_id,
-        **state,
+    return success_response(
+        data=RequirementStateResponse(
+            session_id=request.session_id,
+            **state,
+        )
     )
 
 
-@router.get("/{session_id}", response_model=RequirementStateResponse)
+@router.get("/{session_id}")
 async def get_requirement_state(
     session_id: str,
     current_user: dict = Depends(get_current_user),
@@ -74,24 +77,28 @@ async def get_requirement_state(
     state = await repo.get_requirement_state(session_id)
 
     if not state:
-        return RequirementStateResponse(
-            session_id=session_id,
-            stage="idle",
-            query_text="",
+        return success_response(
+            data=RequirementStateResponse(
+                session_id=session_id,
+                stage="idle",
+                query_text="",
+            )
         )
 
-    return RequirementStateResponse(
-        session_id=session_id,
-        stage=state.get("stage", "idle"),
-        query_text=state.get("query_text", ""),
-        analysis=state.get("analysis"),
-        markdown_content=state.get("markdown_content", ""),
-        filled_fields=state.get("filled_fields", {}),
-        locked=state.get("locked", False),
+    return success_response(
+        data=RequirementStateResponse(
+            session_id=session_id,
+            stage=state.get("stage", "idle"),
+            query_text=state.get("query_text", ""),
+            analysis=state.get("analysis"),
+            markdown_content=state.get("markdown_content", ""),
+            filled_fields=state.get("filled_fields", {}),
+            locked=state.get("locked", False),
+        )
     )
 
 
-@router.get("/history/list", response_model=RequirementHistoryResponse)
+@router.get("/history/list")
 async def get_requirement_history(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
@@ -119,11 +126,13 @@ async def get_requirement_history(
             updated_at=s.updated_at.isoformat() if s.updated_at else "",
         ))
 
-    return RequirementHistoryResponse(
-        items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
+    return success_response(
+        data=RequirementHistoryResponse(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
     )
 
 
@@ -138,11 +147,11 @@ async def lock_requirement(
     state = await repo.get_requirement_state(session_id)
 
     if not state:
-        return {"code": 404, "message": "会话不存在"}
+        return success_response(data=None, message="会话不存在")
 
     state["locked"] = True
     await repo.update_requirement_state(session_id, state)
     await db.commit()
 
     logger.info(f"需求分析会话已锁定: session={session_id}")
-    return {"code": 0, "message": "已锁定"}
+    return success_response(data={"locked": True}, message="已锁定")

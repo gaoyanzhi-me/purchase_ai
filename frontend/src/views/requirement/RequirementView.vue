@@ -138,7 +138,7 @@
                 {{ a.severity === 'error' ? '错误' : '警告' }}
               </el-tag>
               <div class="anomaly-body">
-                <p class="anomaly-type">{{ a.type }}</p>
+                <p class="anomaly-type">{{ getAnomalyTypeLabel(a.type) }}</p>
                 <p class="anomaly-desc">{{ a.description }}</p>
                 <p class="anomaly-suggest">建议：{{ a.suggestion }}</p>
               </div>
@@ -188,6 +188,48 @@
         </div>
       </div>
     </el-card>
+
+    <!-- Deep Thinking 过程面板 -->
+    <transition name="thinking-panel">
+      <div
+        v-if="stage === 'streaming' && thinkingSteps.length > 0"
+        class="thinking-panel"
+      >
+        <div class="thinking-header" @click="thinkingCollapsed = !thinkingCollapsed">
+          <div class="thinking-header-left">
+            <span class="thinking-icon">
+              <span class="thinking-pulse"></span>
+            </span>
+            <span class="thinking-title">AI 思考过程</span>
+          </div>
+          <el-icon class="thinking-collapse-arrow" :class="{ collapsed: thinkingCollapsed }">
+            <ArrowDown />
+          </el-icon>
+        </div>
+        <transition name="thinking-body">
+          <div v-show="!thinkingCollapsed" class="thinking-body">
+            <div
+              v-for="(step, idx) in thinkingSteps"
+              :key="step.node"
+              :class="['thinking-step', step.status]"
+            >
+              <div class="step-indicator">
+                <span v-if="step.status === 'running'" class="step-spinner">
+                  <span class="dot-pulse"></span>
+                </span>
+                <span v-else class="step-check">&#10003;</span>
+              </div>
+              <div class="step-content">
+                <span class="step-label">{{ step.label }}</span>
+                <span v-if="step.status === 'running'" class="step-running-dots">
+                  <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </transition>
+      </div>
+    </transition>
 
     <!-- 流式 Markdown 展示（可折叠） -->
     <el-card v-if="markdownContent" shadow="never" class="collapsible-card">
@@ -548,7 +590,7 @@
               {{ a.severity === 'error' ? '错误' : '警告' }}
             </el-tag>
             <div class="anomaly-body">
-              <p class="anomaly-type">{{ a.type }}</p>
+              <p class="anomaly-type">{{ getAnomalyTypeLabel(a.type) }}</p>
               <p class="anomaly-desc">{{ a.description }}</p>
               <p class="anomaly-suggest">建议：{{ a.suggestion }}</p>
             </div>
@@ -619,6 +661,22 @@ const collapsed = ref({
   result: false,
 })
 
+// === Deep Thinking 面板状态 ===
+interface ThinkingStep {
+  node: string
+  label: string
+  status: 'running' | 'done'
+}
+
+const thinkingSteps = ref<ThinkingStep[]>([])
+const thinkingCollapsed = ref(false)
+
+const nodeLabelMap: Record<string, string> = {
+  context_prepare: '正在查询业务数据（采购历史、库存、预算）',
+  reasoning: 'AI 正在深度分析需求',
+  result_format: '正在生成分析报告',
+}
+
 // 生成 session ID
 function generateSessionId() {
   return 'sess_' + Math.random().toString(36).substring(2, 18)
@@ -629,6 +687,42 @@ onSSE('structured_data', (raw: Record<string, unknown>) => {
   analysis.value = (raw.data || raw) as StructuredAnalysisResult
   stage.value = 'analyzed'
   showMarkdown.value = false
+
+  // 分析结果到达后，延迟折叠思考面板
+  setTimeout(() => {
+    thinkingCollapsed.value = true
+  }, 800)
+})
+
+// 注册 node_start 事件处理（Deep Thinking 进度）
+onSSE('node_start', (raw: Record<string, unknown>) => {
+  const nodeName = raw.node as string
+  if (!nodeLabelMap[nodeName]) return
+
+  const existing = thinkingSteps.value.find(s => s.node === nodeName)
+  if (existing) {
+    existing.status = 'running'
+    return
+  }
+
+  // 将上一个运行中的步骤标记为完成
+  for (const step of thinkingSteps.value) {
+    if (step.status === 'running') step.status = 'done'
+  }
+
+  thinkingSteps.value.push({ node: nodeName, label: nodeLabelMap[nodeName], status: 'running' })
+  thinkingCollapsed.value = false
+})
+
+// 注册 node_end 事件处理
+onSSE('node_end', (raw: Record<string, unknown>) => {
+  const nodeName = raw.node as string
+  if (!nodeLabelMap[nodeName]) return
+
+  const step = thinkingSteps.value.find(s => s.node === nodeName)
+  if (step) {
+    step.status = 'done'
+  }
 })
 
 onUnmounted(() => {
@@ -799,6 +893,8 @@ function newAnalysis() {
   queryText.value = ''
   isLocked.value = false
   assistantMessageId.value = null
+  thinkingSteps.value = []
+  thinkingCollapsed.value = false
   reqStore.setCurrentSessionId('')
   localStorage.removeItem('requirement_session_id')
   // 重置折叠状态
@@ -956,6 +1052,8 @@ async function doAnalyze() {
   analysis.value = null
   markdownContent.value = ''
   showMarkdown.value = true
+  thinkingSteps.value = []
+  thinkingCollapsed.value = false
 
   // 通过 session API 创建会话，打上 requirement 分类标签
   try {
@@ -1094,7 +1192,64 @@ async function handleFinalSubmit() {
       confidence: confidence.value,
       submitted_at: new Date().toISOString(),
     }
-    const reportContent = `📋 采购需求报告\n\n需求类别: ${analysis.value?.category}\n需求描述: ${queryText.value}\n置信度: ${confidence.value}%`
+    // 生成完整的报告文本内容
+    const lines: string[] = []
+    lines.push('📋 采购需求报告')
+    lines.push('')
+    lines.push('【基本信息】')
+    lines.push(`需求类别: ${analysis.value?.category}`)
+    lines.push(`需求描述: ${queryText.value}`)
+    lines.push(`需求完整度: ${analysis.value?.completeness_score}%`)
+    lines.push(`置信度: ${confidence.value}%`)
+    lines.push(`分析摘要: ${analysis.value?.summary}`)
+
+    if (analysis.value?.identified_fields?.length) {
+      lines.push('')
+      lines.push('【已识别的信息】')
+      analysis.value.identified_fields.forEach(f => lines.push(`- ${f}`))
+    }
+
+    if (analysis.value?.stock?.length) {
+      lines.push('')
+      lines.push('【库存状态】')
+      analysis.value.stock.forEach(item => {
+        const statusText = item.status === 'critical' ? '紧缺' : item.status === 'low' ? '偏低' : '充足'
+        lines.push(`- ${item.item_name}: 库存 ${item.current_stock}, 安全库存 ${item.safety_stock} [${statusText}]`)
+      })
+    }
+
+    if (analysis.value?.budget?.budget_total > 0) {
+      lines.push('')
+      lines.push('【预算状态】')
+      lines.push(`部门: ${analysis.value.budget.department}`)
+      lines.push(`总预算: ¥${formatMoney(analysis.value.budget.budget_total)}`)
+      lines.push(`已用: ¥${formatMoney(analysis.value.budget.budget_used)}`)
+      lines.push(`剩余: ¥${formatMoney(analysis.value.budget.budget_available)}`)
+      lines.push(`状态: ${budgetStatusLabel(analysis.value.budget.status)}`)
+    }
+
+    if (allFieldsWithAnswers.value.length > 0) {
+      lines.push('')
+      lines.push('【补充信息明细】')
+      allFieldsWithAnswers.value.forEach(item => {
+        const levelTag = item.level === 'required' ? '[必须]' : item.level === 'recommended' ? '[建议]' : '[可选]'
+        const value = item.answer || '未提供'
+        lines.push(`${levelTag} ${getFieldLabel(item.field)}: ${value}`)
+      })
+    }
+
+    if (analysis.value?.anomalies?.length) {
+      lines.push('')
+      lines.push('【异常提醒】')
+      analysis.value.anomalies.forEach(a => {
+        const sev = a.severity === 'error' ? '错误' : '警告'
+        const typeName = getAnomalyTypeLabel(a.type)
+        lines.push(`[${sev}] ${typeName}: ${a.description}`)
+        lines.push(`  建议: ${a.suggestion}`)
+      })
+    }
+
+    const reportContent = lines.join('\n')
     const reportData = { session_id: sessionId.value, content: reportContent, result_data: finalReport }
 
     if (assistantMessageId.value) {
@@ -1124,6 +1279,24 @@ function budgetStatusLabel(s: string): string {
   return map[s] || s
 }
 
+function getAnomalyTypeLabel(type: string): string {
+  const map: Record<string, string> = {
+    cycle_too_short: '交付周期过短',
+    budget_approval_issue: '预算审批问题',
+    budget_insufficient: '预算不足',
+    budget_exceeded: '预算超支',
+    stock_critical: '库存紧缺',
+    stock_low: '库存偏低',
+    supplier_risk: '供应商风险',
+    quality_risk: '质量风险',
+    delivery_risk: '交付风险',
+    specification_ambiguous: '规格模糊',
+    quantity_unreasonable: '数量异常',
+    price_anomaly: '价格异常',
+  }
+  return map[type] || type
+}
+
 function formatMoney(n: number): string {
   return n.toLocaleString('zh-CN')
 }
@@ -1145,7 +1318,7 @@ function downloadReport() {
 
   const anomalyRows = (analysis.value.anomalies || []).map(a => {
     const sev = a.severity === 'error' ? '错误' : '警告'
-    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;">${sev}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.type}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.description}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.suggestion}</td></tr>`
+    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;">${sev}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${getAnomalyTypeLabel(a.type)}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.description}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.suggestion}</td></tr>`
   }).join('')
 
   const budgetHtml = analysis.value.budget?.budget_total > 0 ? `
@@ -1279,6 +1452,227 @@ ${anomalyRows ? `<h3>🔍 异常提醒</h3><table><tr style="background:#f9fafb;
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
+}
+
+// ===== Deep Thinking 面板 =====
+.thinking-panel {
+  background: #0f172a;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.thinking-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.thinking-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.thinking-icon {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thinking-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #60a5fa;
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(96, 165, 250, 0); }
+}
+
+.thinking-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.thinking-collapse-arrow {
+  font-size: 14px;
+  color: #64748b;
+  transition: transform 0.25s;
+
+  &.collapsed {
+    transform: rotate(-90deg);
+  }
+}
+
+.thinking-body {
+  padding: 0 20px 16px;
+}
+
+.thinking-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  padding-left: 4px;
+
+  // 步骤间连接线
+  &:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 13px;
+    top: 30px;
+    bottom: -8px;
+    width: 2px;
+    background: #1e293b;
+  }
+
+  &.done:not(:last-child)::before {
+    background: #334155;
+  }
+}
+
+.step-indicator {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #1e293b;
+}
+
+.thinking-step.done .step-indicator {
+  background: #166534;
+}
+
+.step-spinner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #60a5fa;
+  animation: dot-blink 1s ease-in-out infinite;
+}
+
+@keyframes dot-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+.step-check {
+  font-size: 12px;
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.step-content {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 2px;
+  min-height: 24px;
+}
+
+.step-label {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.thinking-step.done .step-label {
+  color: #94a3b8;
+}
+
+.step-running-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+
+  .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #60a5fa;
+    animation: typing-dot 1.4s ease-in-out infinite;
+
+    &:nth-child(2) { animation-delay: 0.2s; }
+    &:nth-child(3) { animation-delay: 0.4s; }
+  }
+}
+
+@keyframes typing-dot {
+  0%, 60%, 100% { opacity: 0.2; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+// ===== Thinking Panel 过渡动画 =====
+.thinking-panel-enter-active {
+  animation: panel-slide-in 0.35s ease-out;
+}
+
+.thinking-panel-leave-active {
+  animation: panel-slide-out 0.25s ease-in;
+}
+
+@keyframes panel-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes panel-slide-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.thinking-body-enter-active {
+  transition: all 0.3s ease-out;
+}
+
+.thinking-body-leave-active {
+  transition: all 0.2s ease-in;
+}
+
+.thinking-body-enter-from,
+.thinking-body-leave-to {
+  opacity: 0;
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 // ===== 流式 Markdown =====

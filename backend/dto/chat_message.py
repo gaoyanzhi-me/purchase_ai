@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 
 
 class MessageSaveRequest(BaseModel):
-    """保存消息请求"""
-    session_id: str = Field(description="会话ID")
-    role: str = Field(description="角色: user/assistant/system/tool")
+    """保存/更新消息请求"""
+    session_id: str = Field(default="", description="会话ID")
+    role: str = Field(default="", description="角色: user/assistant/system/tool")
     content: str = Field(default="", description="消息文本内容")
     result_data: Optional[Dict[str, Any]] = Field(
         default=None, description="结构化结果数据"

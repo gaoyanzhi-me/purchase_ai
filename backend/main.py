@@ -98,7 +98,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     """兜底异常处理"""
     request_id = getattr(request.state, "request_id", "unknown")
     logger.error(
-        f"[{request_id}] 未捕获异常: {type(exc).__name__}: {exc} "
+        f"[{request_id}] 未捕获异常: {type(exc).__name__}: {str(exc).replace('{', '{{').replace('}', '}}')} "
         f"{request.method} {request.url.path}",
         exc_info=True,
     )

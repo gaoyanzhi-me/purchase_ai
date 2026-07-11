@@ -32,8 +32,8 @@ async def update_message(
     if not message:
         return success_response(data=None, message="消息不存在")
 
-    # 更新字段
-    if request.content:
+    # 更新字段（content 用 is not None 判断，避免空字符串被跳过）
+    if request.content is not None:
         message.content = request.content
     if request.result_data is not None:
         message.result_data = request.result_data
