@@ -34,3 +34,4 @@ class SupplierGraphState(SubGraphBaseState):
     # 评估结果
     supplier_evaluations: List[Dict[str, Any]]
     formatted_output: str
+    structured_data: Dict[str, Any]  # 结构化评估结果，供前端消费

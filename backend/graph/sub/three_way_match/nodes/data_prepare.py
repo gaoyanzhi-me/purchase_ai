@@ -32,7 +32,7 @@ class DataPrepareNode(BaseNode):
                         params={"order_no": state["po_id"], "include_details": True},
                     ),
                 ]
-                mcp_results = await mcp_gateway.batch_call(calls)
+                mcp_results = await mcp_gateway.batch_call(calls, use_db=True)
                 if mcp_results[0].data:
                     result["purchase_order"] = mcp_results[0].data
                 else:
@@ -53,7 +53,7 @@ class DataPrepareNode(BaseNode):
                         params={"contract_no": state["receipt_id"]},
                     ),
                 ]
-                mcp_results = await mcp_gateway.batch_call(calls)
+                mcp_results = await mcp_gateway.batch_call(calls, use_db=True)
                 if mcp_results[0].data:
                     result["receipt_order"] = mcp_results[0].data
                 else:
@@ -74,7 +74,7 @@ class DataPrepareNode(BaseNode):
                         params={"invoice_no": state["invoice_id"]},
                     ),
                 ]
-                mcp_results = await mcp_gateway.batch_call(calls)
+                mcp_results = await mcp_gateway.batch_call(calls, use_db=True)
                 if mcp_results[0].data:
                     result["invoice"] = mcp_results[0].data
                 else:

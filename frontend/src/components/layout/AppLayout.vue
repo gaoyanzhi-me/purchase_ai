@@ -67,6 +67,15 @@
           @select-item="handleSelectRequirement"
           @refresh="reqStore.loadHistory()"
         />
+        <SupplierHistoryPanel
+          v-else-if="showSupplierHistory"
+          :items="supplierStore.historyList"
+          :current-session-id="supplierStore.currentSessionId"
+          :loading="supplierStore.historyLoading"
+          @new-evaluation="handleNewSupplierEvaluation"
+          @select-item="handleSelectSupplierEvaluation"
+          @refresh="supplierStore.loadHistory()"
+        />
         <SessionList
           v-else-if="showBusinessSessionList"
           :sessions="businessSessions"
@@ -128,7 +137,9 @@ import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import SessionList from '@/components/chat/SessionList.vue'
 import RequirementHistoryPanel from '@/components/requirement/RequirementHistoryPanel.vue'
+import SupplierHistoryPanel from '@/components/supplier/SupplierHistoryPanel.vue'
 import { useRequirementStore } from '@/stores/requirement'
+import { useSupplierStore } from '@/stores/supplier'
 import { listSessionsApi, deleteSessionApi } from '@/api/session'
 import type { HistoryPanelItem } from '@/stores/requirement'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -139,6 +150,7 @@ const authStore = useAuthStore()
 const sessionStore = useChatStore()
 const appStore = useAppStore()
 const reqStore = useRequirementStore()
+const supplierStore = useSupplierStore()
 const sessionLoading = ref(false)
 
 const navItems = [
@@ -166,14 +178,14 @@ const navItems = [
 
 const showChatSessionList = computed(() => route.path === '/chat')
 const showRequirementHistory = computed(() => route.path === '/requirement')
-const showBusinessSessionList = computed(() => route.path === '/supplier' || route.path === '/match')
-const showSidePanel = computed(() => showChatSessionList.value || showRequirementHistory.value || showBusinessSessionList.value)
+const showSupplierHistory = computed(() => route.path === '/supplier')
+const showBusinessSessionList = computed(() => route.path === '/match')
+const showSidePanel = computed(() => showChatSessionList.value || showRequirementHistory.value || showSupplierHistory.value || showBusinessSessionList.value)
 
 const activeCategory = ref('')
 const businessSessions = ref<any[]>([])
 
 const routeCategoryMap: Record<string, string> = {
-  '/supplier': 'supplier',
   '/match': 'match',
 }
 
@@ -304,6 +316,15 @@ function handleSelectRequirement(item: HistoryPanelItem) {
   reqStore.setCurrentSessionId(item.session_id)
 }
 
+function handleNewSupplierEvaluation() {
+  supplierStore.setCurrentSessionId('')
+  // SupplierView watches currentSessionId and resets on empty
+}
+
+function handleSelectSupplierEvaluation(item: { session_id: string }) {
+  supplierStore.setCurrentSessionId(item.session_id)
+}
+
 // 进入聊天页时加载会话列表
 watch(showChatSessionList, (visible) => {
   if (visible) {
@@ -318,7 +339,14 @@ watch(showRequirementHistory, (visible) => {
   }
 }, { immediate: true })
 
-// 进入供应商/匹配页时加载对应分类的会话列表
+// 进入供应商评估页时加载历史列表
+watch(showSupplierHistory, (visible) => {
+  if (visible) {
+    supplierStore.loadHistory()
+  }
+}, { immediate: true })
+
+// 进入匹配页时加载对应分类的会话列表
 watch(showBusinessSessionList, (visible) => {
   if (visible) {
     loadBusinessSessions()
@@ -331,6 +359,9 @@ onMounted(() => {
   }
   if (showRequirementHistory.value) {
     reqStore.loadHistory()
+  }
+  if (showSupplierHistory.value) {
+    supplierStore.loadHistory()
   }
   if (showBusinessSessionList.value) {
     loadBusinessSessions()

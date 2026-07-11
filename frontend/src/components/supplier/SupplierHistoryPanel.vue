@@ -1,0 +1,163 @@
+<template>
+  <div class="sup-history-panel">
+    <div class="panel-new">
+      <el-button type="primary" class="new-btn" @click="$emit('new-evaluation')">
+        <el-icon><Plus /></el-icon>
+        <span>新建评估</span>
+      </el-button>
+    </div>
+    <div class="section-header">
+      <span>历史评估</span>
+      <el-button text size="small" @click="$emit('refresh')" :loading="loading">
+        <el-icon><Refresh /></el-icon>
+      </el-button>
+    </div>
+    <el-scrollbar class="history-scroll">
+      <div v-if="items.length === 0 && !loading" class="history-empty">
+        暂无历史记录
+      </div>
+      <div
+        v-for="item in items"
+        :key="item.session_id"
+        :class="['history-item', { active: currentSessionId === item.session_id }]"
+        @click="$emit('select-item', item)"
+      >
+        <div class="item-info">
+          <div class="item-title">{{ item.title || '供应商评估' }}</div>
+        </div>
+        <div class="item-meta">
+          <span class="item-time">{{ formatTime(item.updated_at) }}</span>
+        </div>
+      </div>
+    </el-scrollbar>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Plus, Refresh } from '@element-plus/icons-vue'
+import type { SupplierHistoryItem } from '@/stores/supplier'
+
+defineProps<{
+  items: SupplierHistoryItem[]
+  currentSessionId: string
+  loading?: boolean
+}>()
+
+defineEmits<{
+  'new-evaluation': []
+  'select-item': [item: SupplierHistoryItem]
+  'refresh': []
+}>()
+
+function formatTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const now = new Date()
+  const diffMs = now.getTime() - d.getTime()
+  const diffMin = Math.floor(diffMs / 60000)
+  if (diffMin < 1) return '刚刚'
+  if (diffMin < 60) return `${diffMin}分钟前`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour}小时前`
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 7) return `${diffDay}天前`
+  return d.toLocaleDateString('zh-CN')
+}
+</script>
+
+<style scoped lang="scss">
+.sup-history-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.panel-new {
+  padding: 16px;
+  flex-shrink: 0;
+
+  .new-btn {
+    width: 100%;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.history-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+
+.history-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.history-item {
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 2px;
+  cursor: pointer;
+  transition: background 0.15s;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  &:hover {
+    background: #f3f4f6;
+  }
+
+  &.active {
+    background: #E7EBEB;
+
+    .item-title {
+      color: #0F3B3E;
+    }
+  }
+}
+
+.item-info {
+  flex: 1;
+  min-width: 0;
+
+  .item-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #374151;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.item-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+
+  .item-time {
+    font-size: 11px;
+    color: #9ca3af;
+  }
+}
+</style>

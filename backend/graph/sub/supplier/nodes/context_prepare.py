@@ -64,7 +64,7 @@ class ContextPrepareNode(BaseNode):
                 ),
             ]
 
-            results = await mcp_gateway.batch_call(calls)
+            results = await mcp_gateway.batch_call(calls, use_db=True)
 
             supplier_info: Dict[str, Any] = {}
             quotation_data: List[Dict[str, Any]] = []

@@ -83,6 +83,8 @@ class QuerySupplierDetailTool(BaseMCPTool):
             logger.warning(f"{self.full_name}: DB session not provided, using mock data")
             return {
                 "supplier_id": supplier_id,
+                "name": f"示例供应商-{supplier_id}",
+                "category": "IT 设备",
                 "registered_capital": "1000 万",
                 "employees": 200,
                 "certifications": ["ISO9001", "ISO14001"],
