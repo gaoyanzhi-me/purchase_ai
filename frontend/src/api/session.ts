@@ -30,3 +30,7 @@ export function getSessionApi(sessionId: string): Promise<ChatSession> {
 export function deleteSessionApi(sessionId: string): Promise<{ session_id: string; deleted: boolean }> {
   return api.delete(`/sessions/${sessionId}`)
 }
+
+export function updateSessionCategoryApi(sessionId: string, category: string): Promise<{ session_id: string; category: string }> {
+  return api.patch(`/sessions/${sessionId}/category`, { category })
+}

@@ -63,6 +63,24 @@ async def get_session(
     return success_response(data=result)
 
 
+@router.patch("/{session_id}/category")
+async def update_session_category(
+    session_id: str,
+    request_body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """更新会话分类"""
+    category = request_body.get("category", "")
+    if category not in ("chat", "requirement", "supplier", "match"):
+        return error_response(code=ErrorCodes.PARAM_INVALID, message="无效的会话分类")
+    service = SessionService(db)
+    updated = await service.update_session_category(session_id, current_user["user_id"], category)
+    if not updated:
+        return error_response(code=ErrorCodes.ORDER_NOT_FOUND, message="会话不存在或无权操作")
+    return success_response(data={"session_id": session_id, "category": category}, message="会话分类已更新")
+
+
 @router.delete("/{session_id}", response_model=ApiResponse[SessionDeleteResponse])
 async def delete_session(
     session_id: str,

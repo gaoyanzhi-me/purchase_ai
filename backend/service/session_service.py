@@ -32,8 +32,10 @@ class SessionService:
         request: SessionCreateRequest,
     ) -> SessionCreateResponse:
         """创建新会话"""
+        from datetime import datetime
         session_id = str(uuid.uuid4())
         title = request.title or "新对话"
+        now = datetime.now()
 
         chat_session = ChatSession(
             session_id=session_id,
@@ -41,6 +43,7 @@ class SessionService:
             title=title,
             status="active",
             category=request.category or "chat",
+            last_message_at=now,
         )
         await self.session_repo.create(chat_session)
         await self.db.commit()
@@ -110,6 +113,23 @@ class SessionService:
             created_at=session.created_at,
             updated_at=session.updated_at,
         )
+
+    async def update_session_category(self, session_id: str, user_id: int, category: str) -> bool:
+        """更新会话分类"""
+        session = await self.session_repo.get_by_session_id(session_id)
+        if not session:
+            return False
+        if session.user_id != user_id:
+            logger.warning(
+                f"会话更新被拒绝（用户不匹配）: session_id={session_id}, "
+                f"owner={session.user_id}, requester={user_id}"
+            )
+            return False
+
+        session.category = category
+        await self.db.commit()
+        logger.info(f"会话分类已更新: session_id={session_id}, category={category}")
+        return True
 
     async def delete_session(self, session_id: str, user_id: int) -> bool:
         """删除会话（软删除 + 清理关联消息和记忆，校验归属）"""

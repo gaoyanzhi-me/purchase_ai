@@ -87,15 +87,22 @@ def _fallback_intent_match(user_input: str) -> tuple[str, float]:
     """关键词兜底意图匹配（LLM 不可用时）"""
     text = user_input.lower()
 
-    if any(kw in text for kw in ["需求", "采购", "需要", "采购需求", "需要什么", "买什么", "采购什么"]):
-        return "requirement", 0.7
-
-    if any(kw in text for kw in ["供应商", "评估供应商", "供应商评分", "供应商排名"]):
+    # 供应商评估 - 优先匹配（因为"评估"可能同时出现在需求分析中）
+    supplier_keywords = [
+        "供应商", "评估", "评测", "打分", "考核", "比较供应商",
+        "对比供应商", "供应商能力", "供应商排名", "供应商评分",
+        "哪家好", "哪个好", "推荐供应商", "选择供应商",
+    ]
+    if any(kw in text for kw in supplier_keywords):
         return "supplier", 0.7
 
-    # 「合同」关键词归入 three_way_match：Phase 05 已将 Contract Graph 合并入 ThreeWayMatch
+    # 三单匹配
     if any(kw in text for kw in ["三单", "匹配", "对账", "比对", "合同", "订单", "发票", "对单"]):
         return "three_way_match", 0.7
+
+    # 需求分析
+    if any(kw in text for kw in ["需求", "采购", "需要", "买", "购买", "购置", "要买", "想要"]):
+        return "requirement", 0.7
 
     return "unknown", 0.0
 

@@ -424,10 +424,17 @@ function newEvaluation() {
 }
 
 onMounted(async () => {
-  // 从 AI 对话跳转过来，携带输入内容自动执行
+  // 从 AI 对话跳转过来，携带输入内容和会话 ID
   const queryInput = route.query.input as string
+  const querySessionId = route.query.session_id as string
   if (queryInput) {
     queryText.value = queryInput
+    // 使用传入的会话 ID（继承对话）
+    if (querySessionId) {
+      sessionId.value = querySessionId
+      localStorage.setItem('supplier_session_id', querySessionId)
+      supplierStore.setCurrentSessionId(querySessionId)
+    }
     // 清除 query 参数避免刷新重复执行
     router.replace({ path: '/supplier' })
     // 延迟执行，确保页面渲染完成
@@ -477,18 +484,20 @@ async function doEvaluate() {
   thinkingSteps.value = []
   thinkingCollapsed.value = false
 
-  // 创建会话
-  try {
-    const sessionRes = await createSessionApi({
-      title: text.substring(0, 50),
-      category: 'supplier',
-    })
-    sessionId.value = sessionRes.session_id
-  } catch (e) {
-    console.error('创建会话失败:', e)
-    ElMessage.error('创建会话失败')
-    stage.value = 'idle'
-    return
+  // 如果没有会话 ID（非跳转场景），创建新会话
+  if (!sessionId.value) {
+    try {
+      const sessionRes = await createSessionApi({
+        title: text.substring(0, 50),
+        category: 'supplier',
+      })
+      sessionId.value = sessionRes.session_id
+    } catch (e) {
+      console.error('创建会话失败:', e)
+      ElMessage.error('创建会话失败')
+      stage.value = 'idle'
+      return
+    }
   }
 
   // 保存 session ID 到 localStorage

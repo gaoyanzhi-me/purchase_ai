@@ -175,12 +175,22 @@ class LLMClient:
         """关键词兜底意图匹配"""
         text = user_input.lower()
 
-        if any(kw in text for kw in ["需求", "采购", "需要", "采购需求", "需要什么", "买什么", "采购什么"]):
-            return {"intent": "requirement", "confidence": 0.7}
-        if any(kw in text for kw in ["供应商", "评估供应商", "供应商评分", "供应商排名"]):
+        # 供应商评估 - 优先匹配
+        supplier_keywords = [
+            "供应商", "评估", "评测", "打分", "考核", "比较供应商",
+            "对比供应商", "供应商能力", "供应商排名", "供应商评分",
+            "哪家好", "哪个好", "推荐供应商", "选择供应商",
+        ]
+        if any(kw in text for kw in supplier_keywords):
             return {"intent": "supplier", "confidence": 0.7}
+
+        # 三单匹配
         if any(kw in text for kw in ["三单", "匹配", "对账", "比对", "合同", "订单", "发票", "对单"]):
             return {"intent": "three_way_match", "confidence": 0.7}
+
+        # 需求分析
+        if any(kw in text for kw in ["需求", "采购", "需要", "买", "购买", "购置", "要买", "想要"]):
+            return {"intent": "requirement", "confidence": 0.7}
 
         return {"intent": "unknown", "confidence": 0.0}
 

@@ -83,6 +83,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import type { ChatMessage, ToolCallInfo, RecentMemory } from '@/types/chat'
 import { getMessagesApi } from '@/api/message'
+import { updateSessionCategoryApi } from '@/api/session'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -105,6 +106,7 @@ const toolCalls = ref<ToolCallInfo[]>([])
 const recentMemories = ref<RecentMemory[]>([])
 let lastAssistantIdx = -1
 let lastUserMessage = ''
+let isSending = false // 发送中标记，防止创建会话时触发 loadHistory
 
 // 注册 SSE 事件处理
 onSSE('memory_context', (data: Record<string, unknown>) => {
@@ -140,12 +142,31 @@ onSSE('intent', (data: Record<string, unknown>) => {
         messages.value[lastAssistantIdx].content = `检测到「${routeInfo.label}」意图，正在跳转到对应页面...`
       }
 
+      // 获取当前会话 ID 并更新会话类型
+      const currentSid = chatStore.currentSessionId
+      const categoryMap: Record<string, string> = {
+        '/requirement': 'requirement',
+        '/supplier': 'supplier',
+        '/match': 'match',
+      }
+      const targetCategory = categoryMap[routeInfo.path] || 'chat'
+
+      // 更新会话分类（异步，不阻塞跳转）
+      if (currentSid && targetCategory !== 'chat') {
+        updateSessionCategoryApi(currentSid, targetCategory).catch(err => {
+          console.error('更新会话分类失败:', err)
+        })
+      }
+
       // 跳转
       if (routeInfo.autoExecute && lastUserMessage) {
-        // 需求分析和供应商评估：携带用户输入，自动执行
+        // 需求分析和供应商评估：携带用户输入和会话 ID，自动执行
         router.push({
           path: routeInfo.path,
-          query: { input: lastUserMessage },
+          query: {
+            input: lastUserMessage,
+            session_id: currentSid,
+          },
         })
       } else {
         // 三单匹配：只跳转，不自动执行
@@ -236,9 +257,9 @@ async function refreshSessionList() {
   await chatStore.loadSessionsByCategory()
 }
 
-// 切换会话时加载历史消息（流式输出中不加载）
+// 切换会话时加载历史消息（发送中或流式输出中不加载）
 watch(() => chatStore.currentSessionId, async (newId, oldId) => {
-  if (isStreaming.value) return
+  if (isStreaming.value || isSending) return
   if (newId && newId !== oldId) {
     await loadHistory(newId)
   }
@@ -271,6 +292,8 @@ function sendQuickMessage(text: string) {
 
 async function handleSend(message: string, fileIds: string[]) {
   if (isStreaming.value) return
+
+  isSending = true
 
   // 开始对话后收起记忆卡片
   recentMemories.value = []
@@ -325,10 +348,12 @@ async function handleSend(message: string, fileIds: string[]) {
       authStore.accessToken
     )
   } catch (err: any) {
-    if (lastAssistantIdx >= 0) {
+    if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
       messages.value[lastAssistantIdx].content = `请求失败: ${err.message || '未知错误'}`
     }
     lastAssistantIdx = -1
+  } finally {
+    isSending = false
   }
 }
 
