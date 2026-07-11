@@ -92,7 +92,7 @@ class ResultFormatNode(BaseNode):
                 for r in risks:
                     level = r.get('level', '')
                     # 兼容旧数据中的英文风险等级
-                    level_map = {'low': '低风险', 'medium': '中风险', 'high': '高风险', 'critical': '严重风险'}
+                    level_map = {'low': '低风险', 'medium': '中风险', 'high': '高风险', 'critical': '严重风险', '优质': '优质'}
                     level_cn = level_map.get(level, level)
                     lines.append(f"- [{level_cn}] {r.get('type', '')}: {r.get('description', '')}")
                 lines.append("")

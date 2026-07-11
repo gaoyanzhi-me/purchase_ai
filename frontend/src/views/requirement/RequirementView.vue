@@ -623,11 +623,15 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { InfoFilled, ArrowDown } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import { useRequirementStore } from '@/stores/requirement'
+
+const route = useRoute()
+const router = useRouter()
 import {
   saveRequirementStateApi,
   getRequirementStateApi,
@@ -902,6 +906,17 @@ function newAnalysis() {
 }
 
 onMounted(async () => {
+  // 从 AI 对话跳转过来，携带输入内容自动执行
+  const queryInput = route.query.input as string
+  if (queryInput) {
+    queryText.value = queryInput
+    // 清除 query 参数避免刷新重复执行
+    router.replace({ path: '/requirement' })
+    // 延迟执行，确保页面渲染完成
+    setTimeout(() => doAnalyze(), 100)
+    return
+  }
+
   // 从 localStorage 恢复 session
   const savedSid = localStorage.getItem('requirement_session_id')
   if (savedSid) {

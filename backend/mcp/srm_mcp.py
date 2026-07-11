@@ -139,7 +139,7 @@ class GetSupplierListTool(BaseMCPTool):
     }
 
     async def execute(self, params: Dict[str, Any], db=None) -> Dict[str, Any]:
-        logger.info(f"SRM MCP: 获取供应商列表 category={params.get('category')}")
+        logger.info(f"SRM MCP: 获取供应商列表 category={params.get('category')}, db={'provided' if db else 'None'}")
 
         if db is None:
             logger.warning(f"{self.full_name}: DB session not provided, using mock data")

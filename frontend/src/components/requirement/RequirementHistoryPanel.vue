@@ -13,11 +13,11 @@
       </el-button>
     </div>
     <el-scrollbar class="history-scroll">
-      <div v-if="items.length === 0 && !loading" class="history-empty">
+      <div v-if="pagedItems.length === 0 && !loading" class="history-empty">
         暂无历史记录
       </div>
       <div
-        v-for="item in items"
+        v-for="item in pagedItems"
         :key="item.session_id"
         :class="['history-item', { active: currentSessionId === item.session_id }]"
         @click="$emit('select-item', item)"
@@ -48,14 +48,25 @@
         </div>
       </div>
     </el-scrollbar>
+    <!-- 分页 -->
+    <div v-if="totalPages > 1" class="pagination-bar">
+      <el-button text size="small" :disabled="currentPage <= 1" @click="currentPage--">
+        <el-icon><ArrowLeft /></el-icon>
+      </el-button>
+      <span class="page-info">{{ currentPage }} / {{ totalPages }}</span>
+      <el-button text size="small" :disabled="currentPage >= totalPages" @click="currentPage++">
+        <el-icon><ArrowRight /></el-icon>
+      </el-button>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Plus, Refresh, Delete } from '@element-plus/icons-vue'
+import { ref, computed, watch } from 'vue'
+import { Plus, Refresh, Delete, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import type { HistoryPanelItem } from '@/stores/requirement'
 
-defineProps<{
+const props = defineProps<{
   items: HistoryPanelItem[]
   currentSessionId: string
   loading?: boolean
@@ -67,6 +78,21 @@ defineEmits<{
   'delete-item': [sessionId: string]
   'refresh': []
 }>()
+
+const PAGE_SIZE = 8
+const currentPage = ref(1)
+
+// items 变化时重置页码
+watch(() => props.items.length, () => {
+  currentPage.value = 1
+})
+
+const totalPages = computed(() => Math.ceil(props.items.length / PAGE_SIZE))
+
+const pagedItems = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return props.items.slice(start, start + PAGE_SIZE)
+})
 
 function formatTime(iso: string): string {
   if (!iso) return ''
@@ -202,6 +228,23 @@ function formatTime(iso: string): string {
     &:hover {
       color: #ef4444;
     }
+  }
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid #f3f4f6;
+  flex-shrink: 0;
+
+  .page-info {
+    font-size: 12px;
+    color: #9ca3af;
+    min-width: 40px;
+    text-align: center;
   }
 }
 </style>

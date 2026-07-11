@@ -208,6 +208,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
@@ -216,6 +217,9 @@ import { useSupplierStore } from '@/stores/supplier'
 import { createSessionApi } from '@/api/session'
 import { saveMessageApi, getMessagesApi } from '@/api/message'
 import type { SupplierEvaluation, SupplierRankItem } from '@/types/supplier'
+
+const route = useRoute()
+const router = useRouter()
 
 interface EvalResultData {
   rankings: SupplierRankItem[]
@@ -420,6 +424,17 @@ function newEvaluation() {
 }
 
 onMounted(async () => {
+  // 从 AI 对话跳转过来，携带输入内容自动执行
+  const queryInput = route.query.input as string
+  if (queryInput) {
+    queryText.value = queryInput
+    // 清除 query 参数避免刷新重复执行
+    router.replace({ path: '/supplier' })
+    // 延迟执行，确保页面渲染完成
+    setTimeout(() => doEvaluate(), 100)
+    return
+  }
+
   // 从 localStorage 恢复 session
   const savedSid = localStorage.getItem('supplier_session_id')
   if (savedSid) {
@@ -553,6 +568,7 @@ function riskLevelType(level: string): string {
     high: 'warning', '高风险': 'warning',
     medium: 'info', '中风险': 'info',
     low: '', '低风险': '',
+    '优质': 'success',
   }
   return map[level] || 'info'
 }
@@ -561,6 +577,7 @@ function riskLevelLabel(level: string): string {
   const map: Record<string, string> = {
     critical: '严重风险', high: '高风险', medium: '中风险', low: '低风险',
     '严重风险': '严重风险', '高风险': '高风险', '中风险': '中风险', '低风险': '低风险',
+    '优质': '优质',
   }
   return map[level] || level
 }
@@ -1008,8 +1025,9 @@ function riskLevelLabel(level: string): string {
 
   &.low, &.低风险 { background: #f0fdf4; border-color: #bbf7d0; }
   &.medium, &.中风险 { background: #FFF1E6; border-color: #FDBA74; }
-  &.high, &.高风险 { background: #FFF1E6; border-color: #FDBA74; }
+  &.high, &.高风险 { background: #fef2f2; border-color: #fecaca; }
   &.critical, &.严重风险 { background: #fef2f2; border-color: #fecaca; }
+  &.优质 { background: #ecfdf5; border-color: #6ee7b7; }
 
   .risk-header {
     display: flex;

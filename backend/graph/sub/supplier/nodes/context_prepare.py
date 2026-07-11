@@ -65,19 +65,30 @@ def extract_category_from_query(query: str) -> str:
     return ""
 
 
-def extract_name_keywords(query: str) -> List[str]:
+# 常见地名/区域名，匹配时优先级低
+LOCATION_NAMES = {
+    "北京", "上海", "广州", "深圳", "杭州", "成都", "武汉", "南京", "天津", "苏州",
+    "重庆", "西安", "长沙", "郑州", "青岛", "大连", "厦门", "宁波", "东莞", "佛山",
+    "广东", "浙江", "江苏", "四川", "湖北", "湖南", "山东", "福建", "河南", "河北",
+    "海淀", "朝阳", "浦东", "天河", "南山", "福田", "武侯", "江宁", "滨海", "园区",
+    "中关村", "望京", "张江", "漕河泾", "光谷", "天府", "科学城", "科技园",
+}
+
+
+def extract_name_keywords(query: str) -> tuple[List[str], List[str]]:
     """从用户查询中提取可能的供应商名称关键词（使用 jieba 分词）
 
+    返回: (所有关键词, 非地名关键词)
     例如:
-        "帮我评估深圳优品电子科技有限公司" -> ["深圳", "优品", "电子", "科技"]
-        "评估华创和鼎盛" -> ["华创", "鼎盛"]
-        "评估一下优品电子" -> ["优品", "电子"]
+        "帮我评估深圳优品电子科技有限公司" -> (["深圳", "优品", "电子科技"], ["优品", "电子科技"])
+        "评估华创和鼎盛" -> (["华创", "鼎盛"], ["华创", "鼎盛"])
     """
     # jieba 分词
     words = list(jieba.cut(query))
 
     # 过滤停用词和无意义词
-    keywords = []
+    all_keywords = []
+    specific_keywords = []  # 非地名关键词，优先级更高
     for word in words:
         word = word.strip()
         if not word:
@@ -85,15 +96,21 @@ def extract_name_keywords(query: str) -> List[str]:
         # 跳过停用词
         if word in STOP_WORDS:
             continue
+        # 跳过类别词（避免把类别词当作名称匹配）
+        if word in KEYWORD_CATEGORY_MAP:
+            continue
         # 跳过纯标点、数字、单字
         if len(word) < 2:
             continue
         if re.match(r'^[\d\s\W]+$', word):
             continue
-        keywords.append(word)
+        all_keywords.append(word)
+        # 区分地名和非地名关键词
+        if word not in LOCATION_NAMES:
+            specific_keywords.append(word)
 
-    logger.debug(f"jieba 分词结果: {words} -> 关键词: {keywords}")
-    return keywords
+    logger.debug(f"jieba 分词结果: {words} -> 全部关键词: {all_keywords}, 具体关键词: {specific_keywords}")
+    return all_keywords, specific_keywords
 
 
 class ContextPrepareNode(BaseNode):
@@ -129,52 +146,74 @@ class ContextPrepareNode(BaseNode):
                 if detail_result.data:
                     supplier_list = [detail_result.data]
             else:
-                # 从用户查询中提取关键词，搜索供应商列表
+                # 从用户查询中提取关键词
                 category = extract_category_from_query(user_query)
-                name_keywords = extract_name_keywords(user_query)
-                logger.info(f"供应商评估: 用户查询='{user_query}', 类别='{category}', 名称关键词={name_keywords}")
+                all_keywords, specific_keywords = extract_name_keywords(user_query)
+                logger.info(f"供应商评估: 用户查询='{user_query}', 类别='{category}', 全部关键词={all_keywords}, 具体关键词={specific_keywords}")
 
-                # 获取所有供应商（用于名称匹配）
-                list_params: Dict[str, Any] = {"page": 1, "page_size": 100}
-                if category:
-                    list_params["category"] = category
-
-                list_result = await mcp_gateway.call(
+                # 获取全量供应商列表
+                all_list_result = await mcp_gateway.call(
                     MCPToolCall(
                         server_name="srm", tool_name="get_supplier_list",
-                        params=list_params,
+                        params={"page": 1, "page_size": 200},
+                        skip_cache=True,
                     ),
                     use_db=True,
                 )
 
-                if list_result.data and list_result.data.get("items"):
-                    all_items = list_result.data["items"]
+                all_items = []
+                if all_list_result.data and all_list_result.data.get("items"):
+                    all_items = all_list_result.data["items"]
 
-                    # 如果有名称关键词，按名称过滤
-                    if name_keywords:
-                        matched = []
-                        for item in all_items:
-                            item_name = item.get("name", item.get("supplier_name", ""))
-                            for keyword in name_keywords:
-                                if keyword in item_name:
-                                    matched.append(item)
-                                    break
-                        if matched:
-                            supplier_list = matched
-                            logger.info(f"供应商评估: 按名称匹配到 {len(matched)} 家供应商")
-                        else:
-                            # 名称没匹配到，使用类别筛选的全部结果
-                            supplier_list = all_items
-                            logger.info(f"供应商评估: 名称未匹配，使用类别筛选的 {len(all_items)} 家供应商")
+                logger.info(f"供应商评估: 全量供应商数量={len(all_items)}")
+
+                # 第一步：用具体关键词（非地名）匹配，精确度更高
+                if specific_keywords and all_items:
+                    name_matched = []
+                    for item in all_items:
+                        item_name = item.get("name", item.get("supplier_name", ""))
+                        for keyword in specific_keywords:
+                            if keyword in item_name:
+                                name_matched.append(item)
+                                logger.info(f"供应商评估: '{item_name}' 匹配具体关键词 '{keyword}'")
+                                break
+                    if name_matched:
+                        supplier_list = name_matched
+                        logger.info(f"供应商评估: 按具体关键词匹配到 {len(name_matched)} 家供应商")
+
+                # 第二步：如果具体关键词没匹配到，用全部关键词（含地名）
+                if not supplier_list and all_keywords and all_items:
+                    name_matched = []
+                    for item in all_items:
+                        item_name = item.get("name", item.get("supplier_name", ""))
+                        for keyword in all_keywords:
+                            if keyword in item_name:
+                                name_matched.append(item)
+                                logger.info(f"供应商评估: '{item_name}' 匹配关键词 '{keyword}'")
+                                break
+                    if name_matched:
+                        supplier_list = name_matched
+                        logger.info(f"供应商评估: 按全部关键词匹配到 {len(name_matched)} 家供应商")
+
+                # 第三步：如果名称没匹配到，按类别筛选
+                if not supplier_list and category:
+                    category_matched = [item for item in all_items if item.get("category") == category]
+                    if category_matched:
+                        supplier_list = category_matched
+                        logger.info(f"供应商评估: 按类别'{category}'匹配到 {len(category_matched)} 家供应商")
                     else:
                         supplier_list = all_items
-                        logger.info(f"供应商评估: 按类别找到 {len(all_items)} 家供应商")
-                else:
-                    logger.warning(f"供应商评估: 未找到匹配的供应商，类别='{category}'")
+                        logger.info(f"供应商评估: 类别未匹配，使用全量 {len(all_items)} 家供应商")
+                elif not supplier_list:
+                    supplier_list = all_items
+                    logger.info(f"供应商评估: 无明确匹配，使用全量 {len(all_items)} 家供应商")
+
+                if not supplier_list:
+                    logger.warning(f"供应商评估: 未找到匹配的供应商")
                     return {
                         "error_code": "NO_SUPPLIERS",
-                        "error_message": f"未找到匹配的供应商: {category or user_query}",
-                        "stream_output": f"未找到匹配的供应商。请确认供应商类别后重试。",
+                        "error_message": f"未找到匹配的供应商: {user_query}",
+                        "stream_output": f"未找到匹配的供应商。请确认供应商名称或类别后重试。",
                         "current_node": "context_prepare",
                     }
 
@@ -250,35 +289,74 @@ class ContextPrepareNode(BaseNode):
                 if detail_r.data and isinstance(detail_r.data, dict):
                     supplier_details[sid] = detail_r.data
 
-                # 报价数据
+                # 报价数据 - 为每条记录添加 supplier_id
                 if quote_r.data and isinstance(quote_r.data, dict):
                     q_list = quote_r.data.get("quotations", [])
                     if q_list:
-                        quotation_data.extend(q_list if isinstance(q_list, list) else [q_list])
+                        for item in (q_list if isinstance(q_list, list) else [q_list]):
+                            if isinstance(item, dict):
+                                item["supplier_id"] = sid
+                                quotation_data.append(item)
 
-                # 交付记录
+                # 交付记录 - 为每条记录添加 supplier_id
                 if delivery_r.data and isinstance(delivery_r.data, dict):
                     d_list = delivery_r.data.get("delivery_records", [])
                     if d_list:
-                        delivery_records.extend(d_list if isinstance(d_list, list) else [d_list])
+                        for item in (d_list if isinstance(d_list, list) else [d_list]):
+                            if isinstance(item, dict):
+                                item["supplier_id"] = sid
+                                delivery_records.append(item)
+                    # 也记录汇总数据（on_time_rate）
+                    elif delivery_r.data.get("on_time_rate") is not None:
+                        delivery_records.append({
+                            "supplier_id": sid,
+                            "on_time_rate": delivery_r.data.get("on_time_rate", 0),
+                        })
 
-                # 质量指标
+                # 质量指标 - 为每条记录添加 supplier_id
                 if quality_r.data and isinstance(quality_r.data, dict):
                     qm_list = quality_r.data.get("quality_metrics", [])
                     if qm_list:
-                        quality_metrics.extend(qm_list if isinstance(qm_list, list) else [qm_list])
+                        for item in (qm_list if isinstance(qm_list, list) else [qm_list]):
+                            if isinstance(item, dict):
+                                item["supplier_id"] = sid
+                                quality_metrics.append(item)
+                    # 也记录汇总数据（qualification_rate）
+                    elif quality_r.data.get("qualification_rate") is not None:
+                        quality_metrics.append({
+                            "supplier_id": sid,
+                            "qualification_rate": quality_r.data.get("qualification_rate", 0),
+                        })
 
-                # 资质数据
+                # 资质数据 - 为每条记录添加 supplier_id
                 if qual_r.data and isinstance(qual_r.data, dict):
                     cert_list = qual_r.data.get("certifications", [])
                     if cert_list:
-                        qualification_data.extend(cert_list if isinstance(cert_list, list) else [cert_list])
+                        for item in (cert_list if isinstance(cert_list, list) else [cert_list]):
+                            if isinstance(item, dict):
+                                item["supplier_id"] = sid
+                                qualification_data.append(item)
+                    # 资质列表可能为空，但有 supplier_id
+                    else:
+                        qualification_data.append({
+                            "supplier_id": sid,
+                            "certifications": [],
+                        })
 
-                # 售后服务
+                # 售后服务 - 为每条记录添加 supplier_id
                 if service_r.data and isinstance(service_r.data, dict):
                     svc_list = service_r.data.get("service_records", [])
                     if svc_list:
-                        after_service_records.extend(svc_list if isinstance(svc_list, list) else [svc_list])
+                        for item in (svc_list if isinstance(svc_list, list) else [svc_list]):
+                            if isinstance(item, dict):
+                                item["supplier_id"] = sid
+                                after_service_records.append(item)
+                    # 也记录汇总数据（satisfaction_rate）
+                    elif service_r.data.get("satisfaction_rate") is not None:
+                        after_service_records.append({
+                            "supplier_id": sid,
+                            "satisfaction_rate": service_r.data.get("satisfaction_rate", 0),
+                        })
 
             # 构建最终的供应商列表
             final_supplier_list = []

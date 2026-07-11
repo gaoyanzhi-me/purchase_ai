@@ -22,11 +22,11 @@
       >{{ tab.label }}</span>
     </div>
     <el-scrollbar class="session-scroll">
-      <div v-if="sessions.length === 0 && !loading" class="session-empty">
+      <div v-if="pagedSessions.length === 0 && !loading" class="session-empty">
         暂无会话记录
       </div>
       <div
-        v-for="session in sessions"
+        v-for="session in pagedSessions"
         :key="session.session_id"
         :class="['session-item', { active: currentSessionId === session.session_id }]"
         @click="$emit('select-session', session.session_id)"
@@ -57,12 +57,22 @@
         </div>
       </div>
     </el-scrollbar>
+    <!-- 分页 -->
+    <div v-if="totalPages > 1" class="pagination-bar">
+      <el-button text size="small" :disabled="currentPage <= 1" @click="currentPage--">
+        <el-icon><ArrowLeft /></el-icon>
+      </el-button>
+      <span class="page-info">{{ currentPage }} / {{ totalPages }}</span>
+      <el-button text size="small" :disabled="currentPage >= totalPages" @click="currentPage++">
+        <el-icon><ArrowRight /></el-icon>
+      </el-button>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { Plus, Refresh, Delete } from '@element-plus/icons-vue'
+import { ref, computed, watch } from 'vue'
+import { Plus, Refresh, Delete, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import type { ChatSession } from '@/types/chat'
 
 const props = defineProps<{
@@ -80,6 +90,21 @@ const emit = defineEmits<{
   'refresh': []
   'filter-category': [category: string]
 }>()
+
+const PAGE_SIZE = 8
+const currentPage = ref(1)
+
+// sessions 变化时重置页码
+watch(() => props.sessions.length, () => {
+  currentPage.value = 1
+})
+
+const totalPages = computed(() => Math.ceil(props.sessions.length / PAGE_SIZE))
+
+const pagedSessions = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return props.sessions.slice(start, start + PAGE_SIZE)
+})
 
 const categoryTabs = [
   { value: '', label: '全部' },
@@ -132,8 +157,9 @@ function formatDate(dateStr: string): string {
   }
 }
 
-onMounted(() => {
-  emit('refresh')
+// 分类切换时重置页码
+watch(() => props.activeCategory, () => {
+  currentPage.value = 1
 })
 </script>
 
@@ -293,6 +319,23 @@ onMounted(() => {
     &:hover {
       color: #ef4444;
     }
+  }
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid #f3f4f6;
+  flex-shrink: 0;
+
+  .page-info {
+    font-size: 12px;
+    color: #9ca3af;
+    min-width: 40px;
+    text-align: center;
   }
 }
 </style>

@@ -74,6 +74,7 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { Document, UserFilled, Files, Clock } from '@element-plus/icons-vue'
 import MessageBubble from '@/components/chat/MessageBubble.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
@@ -83,9 +84,18 @@ import { useChatStore } from '@/stores/chat'
 import type { ChatMessage, ToolCallInfo, RecentMemory } from '@/types/chat'
 import { getMessagesApi } from '@/api/message'
 
+const router = useRouter()
 const authStore = useAuthStore()
 const chatStore = useChatStore()
 const { isStreaming, content, error: sseError, startStream, on: onSSE, abort: abortSSE } = useSSE()
+
+// 意图跳转相关
+const INTENT_ROUTE_MAP: Record<string, { path: string; label: string; autoExecute: boolean }> = {
+  'requirement': { path: '/requirement', label: '需求分析', autoExecute: true },
+  'supplier': { path: '/supplier', label: '供应商评估', autoExecute: true },
+  'three_way_match': { path: '/match', label: '三单匹配', autoExecute: false },
+}
+let isRedirecting = false
 
 const messagesRef = ref<HTMLElement>()
 const bottomRef = ref<HTMLElement>()
@@ -95,7 +105,6 @@ const toolCalls = ref<ToolCallInfo[]>([])
 const recentMemories = ref<RecentMemory[]>([])
 let lastAssistantIdx = -1
 let lastUserMessage = ''
-let lastUserFileIds: string[] = []
 
 // 注册 SSE 事件处理
 onSSE('memory_context', (data: Record<string, unknown>) => {
@@ -106,15 +115,43 @@ onSSE('memory_context', (data: Record<string, unknown>) => {
 
 onSSE('session', (data: Record<string, unknown>) => {
   if (data.session_id) {
+    // 仅更新 session ID，不触发 loadHistory（避免覆盖当前流式消息）
     chatStore.currentSessionId = data.session_id as string
-    // 刷新会话列表
-    refreshSessionList()
   }
 })
 
 onSSE('intent', (data: Record<string, unknown>) => {
-  if (data.intent) {
-    chatStore.currentIntent = data.intent as any
+  const intent = data.intent as string
+  const confidence = data.confidence as number || 0
+
+  if (intent) {
+    chatStore.currentIntent = intent as any
+
+    // 检查是否需要跳转到对应页面
+    const routeInfo = INTENT_ROUTE_MAP[intent]
+    if (routeInfo && confidence >= 0.6) {
+      isRedirecting = true
+
+      // 中断当前流
+      abortSSE()
+
+      // 更新最后一条 assistant 消息为跳转提示
+      if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
+        messages.value[lastAssistantIdx].content = `检测到「${routeInfo.label}」意图，正在跳转到对应页面...`
+      }
+
+      // 跳转
+      if (routeInfo.autoExecute && lastUserMessage) {
+        // 需求分析和供应商评估：携带用户输入，自动执行
+        router.push({
+          path: routeInfo.path,
+          query: { input: lastUserMessage },
+        })
+      } else {
+        // 三单匹配：只跳转，不自动执行
+        router.push(routeInfo.path)
+      }
+    }
   }
 })
 
@@ -155,7 +192,7 @@ function scrollToBottom() {
 
 // 监听流式内容变化，实时更新 assistant 消息
 watch(content, (newContent) => {
-  if (lastAssistantIdx >= 0) {
+  if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
     messages.value[lastAssistantIdx].content = newContent
   }
   scrollToBottom()
@@ -164,6 +201,14 @@ watch(content, (newContent) => {
 // 流式结束
 watch(isStreaming, (streaming) => {
   if (!streaming) {
+    // 如果正在跳转，不保存消息
+    if (isRedirecting) {
+      isRedirecting = false
+      lastAssistantIdx = -1
+      toolCalls.value = []
+      return
+    }
+
     // 保存 AI 回复到后端
     if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
       const assistantMsg = messages.value[lastAssistantIdx]
@@ -174,12 +219,15 @@ watch(isStreaming, (streaming) => {
     lastAssistantIdx = -1
     toolCalls.value = []
     scrollToBottom()
+
+    // 流式结束后刷新会话列表
+    refreshSessionList()
   }
 })
 
 // 错误处理
 watch(sseError, (err) => {
-  if (err && lastAssistantIdx >= 0) {
+  if (err && lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
     messages.value[lastAssistantIdx].content = ''
   }
 })
@@ -188,8 +236,9 @@ async function refreshSessionList() {
   await chatStore.loadSessionsByCategory()
 }
 
-// 切换会话时加载历史消息
+// 切换会话时加载历史消息（流式输出中不加载）
 watch(() => chatStore.currentSessionId, async (newId, oldId) => {
+  if (isStreaming.value) return
   if (newId && newId !== oldId) {
     await loadHistory(newId)
   }
@@ -226,9 +275,8 @@ async function handleSend(message: string, fileIds: string[]) {
   // 开始对话后收起记忆卡片
   recentMemories.value = []
 
-  const msgText = message || '请帮我分析上传的文件'
+  const msgText = message
   lastUserMessage = msgText
-  lastUserFileIds = fileIds
 
   const userMsg: ChatMessage = {
     id: Date.now().toString(36),
@@ -273,7 +321,6 @@ async function handleSend(message: string, fileIds: string[]) {
       {
         message: msgText,
         session_id: sessionId,
-        file_ids: fileIds,
       },
       authStore.accessToken
     )
@@ -296,7 +343,7 @@ function retryLastMessage() {
 
   // 重新发送
   if (lastUserMessage) {
-    handleSend(lastUserMessage, lastUserFileIds)
+    handleSend(lastUserMessage, [])
   }
 }
 
