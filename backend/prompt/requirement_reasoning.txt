@@ -42,50 +42,50 @@
 严格按以下 JSON 格式输出（不要包含其他内容）:
 
 ```json
-{
+{{
     "category": "IT设备",
     "is_clear": false,
     "completeness_score": 0.65,
-    "fields": {
+    "fields": {{
         "found": ["物品名称", "采购数量", "预算金额"],
         "missing": ["交付时间", "保修期限", "安装服务"],
         "ambiguous": ["规格说明中缺少内存和硬盘配置"]
-    },
+    }},
     "anomalies": [
-        {
+        {{
             "type": "quantity_anomaly",
             "severity": "high",
             "detail": "采购数量500台超过历史平均50台的10倍",
             "suggestion": "请确认采购数量是否正确"
-        }
+        }}
     ],
-    "budget_assessment": {
+    "budget_assessment": {{
         "estimated_total": 425000,
         "budget_available": 150000,
         "is_sufficient": false,
         "gap": 275000,
         "suggestion": "预算不足，建议调整采购数量或申请追加预算"
-    },
-    "stock_relevance": {
+    }},
+    "stock_relevance": {{
         "current_stock": 120,
         "sufficient_for_new_order": false
-    },
+    }},
     "clarification_questions": [
-        {
+        {{
             "id": "Q001",
             "field": "delivery_date",
             "question": "请问您期望的交货时间是什么时候？历史类似采购平均交期为30天",
             "priority": "high",
             "expected_answer_format": "日期 或 时间范围"
-        },
-        {
+        }},
+        {{
             "id": "Q002",
             "field": "warranty",
             "question": "请问对设备的保修期限有什么要求？行业标准通常为1-3年",
             "priority": "medium",
             "expected_answer_format": "年数"
-        }
+        }}
     ],
     "summary": "需求总体清晰度为65%，主要缺失交付时间和具体配置参数。检测到采购数量异常偏高。"
-}
+}}
 ```

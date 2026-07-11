@@ -29,7 +29,7 @@ class MainGraphState(TypedDict):
     last_node: str
 
     # Memory
-    memory_context: Dict[str, Any]
+    memory_context: List[Dict[str, Any]]
 
     # 错误
     error_code: str
