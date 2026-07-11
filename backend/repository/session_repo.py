@@ -27,7 +27,6 @@ class SessionRepo:
         """根据 session_id 查询"""
         stmt = select(ChatSession).where(
             ChatSession.session_id == session_id,
-            ChatSession.is_deleted == False,
         )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
@@ -43,7 +42,6 @@ class SessionRepo:
         """按用户分页查会话列表（按最后消息时间倒序）"""
         conditions = [
             ChatSession.user_id == user_id,
-            ChatSession.is_deleted == False,
         ]
         if status:
             conditions.append(ChatSession.status == status)
@@ -64,7 +62,6 @@ class SessionRepo:
         """统计用户会话数"""
         conditions = [
             ChatSession.user_id == user_id,
-            ChatSession.is_deleted == False,
         ]
         if status:
             conditions.append(ChatSession.status == status)
@@ -113,12 +110,9 @@ class SessionRepo:
         return result.rowcount > 0
 
     async def delete(self, session_id: str) -> bool:
-        """软删除会话"""
-        stmt = (
-            update(ChatSession)
-            .where(ChatSession.session_id == session_id)
-            .values(is_deleted=True)
-        )
+        """硬删除会话"""
+        from sqlalchemy import delete as sa_delete
+        stmt = sa_delete(ChatSession).where(ChatSession.session_id == session_id)
         result = await self.db.execute(stmt)
         return result.rowcount > 0
 
@@ -147,7 +141,6 @@ class SessionRepo:
             select(ChatSession)
             .where(
                 ChatSession.user_id == user_id,
-                ChatSession.is_deleted == False,
                 ChatSession.requirement_state.isnot(None),
             )
             .order_by(desc(ChatSession.updated_at), desc(ChatSession.id))
@@ -163,7 +156,6 @@ class SessionRepo:
             select(func.count())
             .where(
                 ChatSession.user_id == user_id,
-                ChatSession.is_deleted == False,
                 ChatSession.requirement_state.isnot(None),
             )
         )

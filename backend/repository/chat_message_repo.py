@@ -3,7 +3,7 @@
 
 from typing import List, Optional
 
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, func, desc, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.model.chat_message import ChatMessage
@@ -64,3 +64,10 @@ class ChatMessageRepo(BaseRepository[ChatMessage]):
             .limit(1)
         )
         return result.scalar_one_or_none()
+
+    async def delete_by_session(self, session_id: str) -> int:
+        """删除会话下的所有消息，返回删除行数"""
+        result = await self.db.execute(
+            delete(ChatMessage).where(ChatMessage.session_id == session_id)
+        )
+        return result.rowcount

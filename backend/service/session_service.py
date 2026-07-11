@@ -15,6 +15,8 @@ from backend.dto.session import (
 )
 from backend.model.session import ChatSession
 from backend.repository.session_repo import SessionRepo
+from backend.repository.chat_message_repo import ChatMessageRepo
+from backend.repository.conversation_memory_repo import ConversationMemoryRepo
 
 
 class SessionService:
@@ -109,7 +111,7 @@ class SessionService:
         )
 
     async def delete_session(self, session_id: str, user_id: int) -> bool:
-        """删除会话（软删除，校验归属）"""
+        """删除会话（软删除 + 清理关联消息和记忆，校验归属）"""
         session = await self.session_repo.get_by_session_id(session_id)
         if not session:
             return False
@@ -120,6 +122,19 @@ class SessionService:
             )
             return False
 
+        # 删除关联的 ChatMessage 记录
+        msg_repo = ChatMessageRepo(self.db)
+        msg_count = await msg_repo.delete_by_session(session_id)
+        if msg_count > 0:
+            logger.info(f"已删除 {msg_count} 条消息: session_id={session_id}")
+
+        # 删除关联的 ConversationMemory 记录
+        mem_repo = ConversationMemoryRepo(self.db)
+        mem_count = await mem_repo.delete_by_session(session_id)
+        if mem_count > 0:
+            logger.info(f"已删除 {mem_count} 条记忆: session_id={session_id}")
+
+        # 软删除会话
         await self.session_repo.delete(session_id)
         await self.db.commit()
         logger.info(f"会话已删除: session_id={session_id}")

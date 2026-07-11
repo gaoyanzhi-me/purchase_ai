@@ -305,13 +305,13 @@
           </div>
           <div v-for="item in requiredFields" :key="item.field" class="missing-item required">
             <div class="missing-question">
-              <span class="missing-field-name">{{ item.field }}</span>
+              <span class="missing-field-name">{{ getFieldLabel(item.field) }}</span>
               <span>{{ item.question }}</span>
             </div>
             <div class="missing-action">
               <el-input
                 v-model="item.answer"
-                :placeholder="'请填写' + item.field"
+                :placeholder="'请填写' + getFieldLabel(item.field)"
                 size="small"
                 :disabled="stage === 'submitted'"
               />
@@ -337,13 +337,13 @@
           </div>
           <div v-for="item in recommendedFields" :key="item.field" class="missing-item recommended">
             <div class="missing-question">
-              <span class="missing-field-name">{{ item.field }}</span>
+              <span class="missing-field-name">{{ getFieldLabel(item.field) }}</span>
               <span>{{ item.question }}</span>
             </div>
             <div class="missing-action">
               <el-input
                 v-model="item.answer"
-                :placeholder="'请填写' + item.field"
+                :placeholder="'请填写' + getFieldLabel(item.field)"
                 size="small"
                 :disabled="stage === 'submitted'"
               />
@@ -369,7 +369,7 @@
           </div>
           <div v-for="item in optionalFields" :key="item.field" class="missing-item optional">
             <div class="missing-question">
-              <span class="missing-field-name">{{ item.field }}</span>
+              <span class="missing-field-name">{{ getFieldLabel(item.field) }}</span>
               <span>{{ item.question }}</span>
             </div>
             <div class="missing-action">

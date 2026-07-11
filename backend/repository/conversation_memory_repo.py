@@ -2,7 +2,7 @@
 
 from typing import List, Optional
 
-from sqlalchemy import select, desc, func, or_
+from sqlalchemy import select, desc, func, or_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.model.conversation_memory import ConversationMemory
@@ -92,3 +92,12 @@ class ConversationMemoryRepo(BaseRepository[ConversationMemory]):
             )
         )
         return result.scalar() or 0
+
+    async def delete_by_session(self, session_id: str) -> int:
+        """删除会话下的所有记忆记录，返回删除行数"""
+        result = await self.db.execute(
+            delete(ConversationMemory).where(
+                ConversationMemory.session_id == session_id
+            )
+        )
+        return result.rowcount
