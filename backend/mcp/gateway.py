@@ -224,11 +224,26 @@ class MCPGateway:
             )
 
     async def batch_call(
-        self, calls: List[MCPToolCall], db: AsyncSession = None
+        self, calls: List[MCPToolCall], db: AsyncSession = None, use_db: bool = False,
     ) -> List[MCPToolResponse]:
-        """并行批量调用 MCP Tool"""
-        tasks = [self.call(c, db=db) for c in calls]
-        return await asyncio.gather(*tasks)
+        """并行批量调用 MCP Tool
+
+        Args:
+            use_db: True 时为每个调用创建独立 DB session（支持并发），
+                    False 时使用 mock 数据
+        """
+        if use_db:
+            from backend.core.database import AsyncSessionLocal
+
+            async def _call_with_session(call: MCPToolCall) -> MCPToolResponse:
+                async with AsyncSessionLocal() as session:
+                    return await self.call(call, db=session)
+
+            tasks = [_call_with_session(c) for c in calls]
+            return await asyncio.gather(*tasks)
+        else:
+            tasks = [self.call(c, db=db) for c in calls]
+            return await asyncio.gather(*tasks)
 
 
 # 全局单例

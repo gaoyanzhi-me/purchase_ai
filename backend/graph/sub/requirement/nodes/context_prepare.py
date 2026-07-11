@@ -5,7 +5,6 @@ from typing import Dict, Any, List
 from langchain_core.messages import HumanMessage
 from loguru import logger
 
-from backend.core.database import AsyncSessionLocal
 from backend.graph.sub.base_node import BaseNode
 from backend.mcp.budget_mcp import QueryBudgetTool, ValidateBudgetTool  # noqa: F401
 from backend.mcp.erp_mcp import QueryPurchaseHistoryTool  # noqa: F401
@@ -64,9 +63,8 @@ class ContextPrepareNode(BaseNode):
                 ),
             ]
 
-            # 创建 DB session 供 MCP 工具查询真实数据
-            async with AsyncSessionLocal() as db:
-                results = await mcp_gateway.batch_call(calls, db=db)
+            # 并行调用 MCP 工具（batch_call 内部为每个调用创建独立 DB session）
+            results = await mcp_gateway.batch_call(calls, use_db=True)
 
             purchase_history: List[Dict[str, Any]] = []
             stock_info: List[Dict[str, Any]] = []
