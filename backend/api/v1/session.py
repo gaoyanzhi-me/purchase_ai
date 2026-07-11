@@ -34,6 +34,7 @@ async def create_session(
 async def list_sessions(
     page: int = Query(default=1, ge=1, description="页码"),
     page_size: int = Query(default=50, ge=1, le=100, description="每页数量"),
+    category: str = Query(default="", description="会话分类过滤: chat/requirement/supplier/match"),
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
@@ -43,6 +44,7 @@ async def list_sessions(
         user_id=current_user["user_id"],
         page=page,
         page_size=page_size,
+        category=category or None,
     )
     return success_response(data=result)
 

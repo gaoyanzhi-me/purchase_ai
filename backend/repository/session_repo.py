@@ -36,6 +36,7 @@ class SessionRepo:
         self,
         user_id: int,
         status: Optional[str] = None,
+        category: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
     ) -> List[ChatSession]:
@@ -46,6 +47,8 @@ class SessionRepo:
         ]
         if status:
             conditions.append(ChatSession.status == status)
+        if category:
+            conditions.append(ChatSession.category == category)
 
         stmt = (
             select(ChatSession)
@@ -57,7 +60,7 @@ class SessionRepo:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def count_by_user(self, user_id: int, status: Optional[str] = None) -> int:
+    async def count_by_user(self, user_id: int, status: Optional[str] = None, category: Optional[str] = None) -> int:
         """统计用户会话数"""
         conditions = [
             ChatSession.user_id == user_id,
@@ -65,6 +68,8 @@ class SessionRepo:
         ]
         if status:
             conditions.append(ChatSession.status == status)
+        if category:
+            conditions.append(ChatSession.category == category)
 
         stmt = select(func.count()).where(*conditions)
         result = await self.db.execute(stmt)

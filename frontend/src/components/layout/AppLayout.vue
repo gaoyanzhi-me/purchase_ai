@@ -42,23 +42,47 @@
       </div>
     </aside>
 
-    <!-- 第二栏：可折叠会话历史（仅在聊天页显示） -->
+    <!-- 第二栏：可折叠历史面板（聊天页 + 需求分析页 + 供应商页 + 匹配页） -->
     <transition name="session-slide">
-      <div v-if="showSessionList && !appStore.sessionListCollapsed" class="session-panel">
+      <div v-if="showSidePanel && !appStore.sessionListCollapsed" class="session-panel">
         <SessionList
-          :sessions="sessionStore.sessions"
+          v-if="showChatSessionList"
+          :sessions="chatSessions"
           :current-session-id="sessionStore.currentSessionId"
           :loading="sessionLoading"
+          :show-category-filter="true"
+          :active-category="activeCategory"
           @new-session="handleNewSession"
           @select-session="handleSelectSession"
           @delete-session="handleDeleteSession"
-          @refresh="loadSessions"
+          @refresh="loadChatSessions"
+          @filter-category="handleFilterCategory"
+        />
+        <RequirementHistoryPanel
+          v-else-if="showRequirementHistory"
+          :items="reqStore.historyList"
+          :current-session-id="reqStore.currentSessionId"
+          :loading="reqStore.historyLoading"
+          @new-analysis="handleNewRequirement"
+          @select-item="handleSelectRequirement"
+          @refresh="reqStore.loadHistory()"
+        />
+        <SessionList
+          v-else-if="showBusinessSessionList"
+          :sessions="businessSessions"
+          :current-session-id="sessionStore.currentSessionId"
+          :loading="sessionLoading"
+          :show-category-filter="false"
+          @new-session="handleNewBusinessSession"
+          @select-session="handleSelectSession"
+          @delete-session="handleDeleteSession"
+          @refresh="loadBusinessSessions"
         />
       </div>
     </transition>
 
-    <!-- 会话历史折叠/展开按钮（仅在聊天页显示） -->
-    <div v-if="showSessionList" class="session-toggle" @click="appStore.toggleSessionList()">
+    <!-- 历史面板折叠/展开按钮（聊天页 + 需求分析页） -->
+    <div v-if="showSidePanel" class="session-toggle" @click="appStore.toggleSessionList()">
       <el-icon :size="14">
         <Fold v-if="!appStore.sessionListCollapsed" />
         <Expand v-else />
@@ -103,7 +127,10 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import SessionList from '@/components/chat/SessionList.vue'
+import RequirementHistoryPanel from '@/components/requirement/RequirementHistoryPanel.vue'
+import { useRequirementStore } from '@/stores/requirement'
 import { listSessionsApi, deleteSessionApi } from '@/api/session'
+import type { RequirementHistoryItem } from '@/api/requirement'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
@@ -111,6 +138,7 @@ const route = useRoute()
 const authStore = useAuthStore()
 const sessionStore = useChatStore()
 const appStore = useAppStore()
+const reqStore = useRequirementStore()
 const sessionLoading = ref(false)
 
 const navItems = [
@@ -136,7 +164,20 @@ const navItems = [
   },
 ]
 
-const showSessionList = computed(() => route.path === '/chat')
+const showChatSessionList = computed(() => route.path === '/chat')
+const showRequirementHistory = computed(() => route.path === '/requirement')
+const showBusinessSessionList = computed(() => route.path === '/supplier' || route.path === '/match')
+const showSidePanel = computed(() => showChatSessionList.value || showRequirementHistory.value || showBusinessSessionList.value)
+
+const activeCategory = ref('')
+const businessSessions = ref<any[]>([])
+
+const routeCategoryMap: Record<string, string> = {
+  '/supplier': 'supplier',
+  '/match': 'match',
+}
+
+const currentRouteCategory = computed(() => routeCategoryMap[route.path] || '')
 
 const currentPageTitle = computed(() => {
   const item = navItems.find(n => n.path === route.path)
@@ -152,6 +193,11 @@ function isActive(path: string): boolean {
   return route.path === path
 }
 
+const chatSessions = computed(() => {
+  if (!activeCategory.value) return sessionStore.sessions
+  return sessionStore.sessions.filter(s => s.category === activeCategory.value)
+})
+
 async function loadSessions() {
   sessionLoading.value = true
   try {
@@ -159,6 +205,7 @@ async function loadSessions() {
     sessionStore.sessions = res.items.map(item => ({
       session_id: item.session_id,
       title: item.title || '新对话',
+      category: item.category || 'chat',
       message_count: item.message_count || 0,
       last_message: item.last_message || '',
       created_at: item.created_at || '',
@@ -171,9 +218,44 @@ async function loadSessions() {
   }
 }
 
+async function loadChatSessions() {
+  activeCategory.value = ''
+  await loadSessions()
+}
+
+async function loadBusinessSessions() {
+  if (!currentRouteCategory.value) return
+  sessionLoading.value = true
+  try {
+    const res = await listSessionsApi(1, 50, currentRouteCategory.value)
+    businessSessions.value = res.items.map(item => ({
+      session_id: item.session_id,
+      title: item.title || '新对话',
+      category: item.category || currentRouteCategory.value,
+      message_count: item.message_count || 0,
+      last_message: item.last_message || '',
+      created_at: item.created_at || '',
+      last_active_at: item.last_message_at || item.updated_at || '',
+    }))
+  } catch {
+    // Silent fail
+  } finally {
+    sessionLoading.value = false
+  }
+}
+
+function handleFilterCategory(category: string) {
+  activeCategory.value = category
+}
+
 function handleNewSession() {
-  sessionStore.createNewSession()
+  sessionStore.createNewSession('chat')
   router.push('/chat')
+}
+
+function handleNewBusinessSession() {
+  const category = currentRouteCategory.value || 'chat'
+  sessionStore.createNewSession(category)
 }
 
 function handleSelectSession(sessionId: string) {
@@ -213,16 +295,45 @@ function handleCommand(command: string) {
   if (command === 'logout') handleLogout()
 }
 
+function handleNewRequirement() {
+  reqStore.setCurrentSessionId('')
+  // RequirementView watches currentSessionId and resets on empty
+}
+
+function handleSelectRequirement(item: RequirementHistoryItem) {
+  reqStore.setCurrentSessionId(item.session_id)
+}
+
 // 进入聊天页时加载会话列表
-watch(showSessionList, (visible) => {
+watch(showChatSessionList, (visible) => {
   if (visible) {
     loadSessions()
   }
 }, { immediate: true })
 
+// 进入需求分析页时加载历史列表
+watch(showRequirementHistory, (visible) => {
+  if (visible) {
+    reqStore.loadHistory()
+  }
+}, { immediate: true })
+
+// 进入供应商/匹配页时加载对应分类的会话列表
+watch(showBusinessSessionList, (visible) => {
+  if (visible) {
+    loadBusinessSessions()
+  }
+}, { immediate: true })
+
 onMounted(() => {
-  if (showSessionList.value) {
+  if (showChatSessionList.value) {
     loadSessions()
+  }
+  if (showRequirementHistory.value) {
+    reqStore.loadHistory()
+  }
+  if (showBusinessSessionList.value) {
+    loadBusinessSessions()
   }
 })
 </script>

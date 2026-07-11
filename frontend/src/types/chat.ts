@@ -25,6 +25,7 @@ export interface ChatMessage {
   role: MessageRole
   content: string
   timestamp: number
+  result_data?: Record<string, unknown>
   cards?: BusinessCard[]
   toolCall?: ToolCallInfo
   graphNode?: GraphNodeInfo
@@ -49,6 +50,7 @@ export interface RecentMemory {
 export interface ChatSession {
   session_id: string
   title: string
+  category?: string
   status?: string
   message_count: number
   last_message?: string

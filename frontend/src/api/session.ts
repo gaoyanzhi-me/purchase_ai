@@ -10,10 +10,13 @@ export interface SessionListResponse {
 
 export interface SessionCreateParams {
   title?: string
+  category?: string
 }
 
-export function listSessionsApi(page = 1, pageSize = 50): Promise<SessionListResponse> {
-  return api.get('/sessions', { params: { page, page_size: pageSize } })
+export function listSessionsApi(page = 1, pageSize = 50, category?: string): Promise<SessionListResponse> {
+  const params: Record<string, unknown> = { page, page_size: pageSize }
+  if (category) params.category = category
+  return api.get('/sessions', { params })
 }
 
 export function createSessionApi(params: SessionCreateParams): Promise<{ session_id: string; title: string }> {

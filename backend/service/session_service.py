@@ -38,14 +38,16 @@ class SessionService:
             user_id=user_id,
             title=title,
             status="active",
+            category=request.category or "chat",
         )
         await self.session_repo.create(chat_session)
         await self.db.commit()
 
-        logger.info(f"会话创建成功: session_id={session_id}, user_id={user_id}")
+        logger.info(f"会话创建成功: session_id={session_id}, user_id={user_id}, category={chat_session.category}")
         return SessionCreateResponse(
             session_id=session_id,
             title=title,
+            category=chat_session.category,
             created_at=chat_session.created_at,
         )
 
@@ -54,20 +56,23 @@ class SessionService:
         user_id: int,
         page: int = 1,
         page_size: int = 50,
+        category: Optional[str] = None,
     ) -> SessionListResponse:
         """获取用户会话列表"""
         offset = (page - 1) * page_size
         sessions = await self.session_repo.list_by_user(
             user_id=user_id,
+            category=category,
             limit=page_size,
             offset=offset,
         )
-        total = await self.session_repo.count_by_user(user_id=user_id)
+        total = await self.session_repo.count_by_user(user_id=user_id, category=category)
 
         items = [
             SessionItem(
                 session_id=s.session_id,
                 title=s.title,
+                category=s.category,
                 status=s.status,
                 message_count=s.message_count,
                 last_message=s.last_message,
@@ -94,6 +99,7 @@ class SessionService:
         return SessionItem(
             session_id=session.session_id,
             title=session.title,
+            category=session.category,
             status=session.status,
             message_count=session.message_count,
             last_message=session.last_message,

@@ -12,6 +12,15 @@
         <el-icon><Refresh /></el-icon>
       </el-button>
     </div>
+    <!-- 分类标签过滤 -->
+    <div v-if="showCategoryFilter" class="category-tabs">
+      <span
+        v-for="tab in categoryTabs"
+        :key="tab.value"
+        :class="['category-tab', { active: activeCategory === tab.value }]"
+        @click="$emit('filter-category', tab.value)"
+      >{{ tab.label }}</span>
+    </div>
     <el-scrollbar class="session-scroll">
       <div v-if="sessions.length === 0 && !loading" class="session-empty">
         暂无会话记录
@@ -23,7 +32,16 @@
         @click="$emit('select-session', session.session_id)"
       >
         <div class="session-info">
-          <div class="session-title">{{ session.title || '新对话' }}</div>
+          <div class="session-title">
+            <el-tag
+              v-if="showCategoryFilter && session.category && session.category !== 'chat'"
+              :type="categoryTagType(session.category)"
+              size="small"
+              effect="plain"
+              class="category-badge"
+            >{{ categoryLabel(session.category) }}</el-tag>
+            {{ session.title || '新对话' }}
+          </div>
           <div class="session-preview">{{ session.last_message || '暂无消息' }}</div>
         </div>
         <div class="session-meta">
@@ -47,10 +65,12 @@ import { onMounted } from 'vue'
 import { Plus, Refresh, Delete } from '@element-plus/icons-vue'
 import type { ChatSession } from '@/types/chat'
 
-defineProps<{
+const props = defineProps<{
   sessions: ChatSession[]
   currentSessionId: string
   loading?: boolean
+  showCategoryFilter?: boolean
+  activeCategory?: string
 }>()
 
 const emit = defineEmits<{
@@ -58,7 +78,36 @@ const emit = defineEmits<{
   'select-session': [sessionId: string]
   'delete-session': [sessionId: string]
   'refresh': []
+  'filter-category': [category: string]
 }>()
+
+const categoryTabs = [
+  { value: '', label: '全部' },
+  { value: 'chat', label: '普通对话' },
+  { value: 'requirement', label: '需求分析' },
+  { value: 'supplier', label: '供应商评估' },
+  { value: 'match', label: '三单匹配' },
+]
+
+const categoryMap: Record<string, string> = {
+  chat: '普通对话',
+  requirement: '需求分析',
+  supplier: '供应商评估',
+  match: '三单匹配',
+}
+
+function categoryLabel(category: string): string {
+  return categoryMap[category] || category
+}
+
+function categoryTagType(category: string): string {
+  const typeMap: Record<string, string> = {
+    requirement: 'primary',
+    supplier: 'success',
+    match: 'warning',
+  }
+  return typeMap[category] || 'info'
+}
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return ''
@@ -126,6 +175,34 @@ onMounted(() => {
   padding: 0 8px;
 }
 
+.category-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px 10px;
+  flex-wrap: wrap;
+
+  .category-tab {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #6b7280;
+    background: #f3f4f6;
+    transition: all 0.15s;
+    white-space: nowrap;
+
+    &:hover {
+      background: #e5e7eb;
+      color: #374151;
+    }
+
+    &.active {
+      background: #0F3B3E;
+      color: #fff;
+    }
+  }
+}
+
 .session-empty {
   text-align: center;
   padding: 32px 16px;
@@ -172,6 +249,17 @@ onMounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+
+    .category-badge {
+      flex-shrink: 0;
+      font-size: 10px;
+      height: 18px;
+      line-height: 16px;
+      padding: 0 5px;
+    }
   }
 
   .session-preview {

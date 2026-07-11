@@ -1,326 +1,95 @@
 <template>
   <div class="requirement-view">
-    <div class="page-header">
-      <div class="header-content">
-        <h2>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0F3B3E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:8px">
-            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-          </svg>
-          采购需求分析
-        </h2>
-        <p>AI 驱动的采购需求澄清，包含库存检查、预算验证和异常检测</p>
+    <!-- 输入区（可折叠） -->
+    <el-card shadow="never" class="collapsible-card">
+      <template #header>
+        <div class="collapse-header" @click="collapsed.input = !collapsed.input">
+          <span class="card-title">需求描述</span>
+          <el-icon class="collapse-arrow" :class="{ collapsed: collapsed.input }"><ArrowDown /></el-icon>
+        </div>
+      </template>
+      <div v-show="!collapsed.input" class="collapse-body">
+        <el-input
+          v-model="queryText"
+          type="textarea"
+          :rows="3"
+          placeholder="描述您的采购需求，例如：需要采购 50 台办公电脑，预算 30 万，下个月到货"
+          class="query-input"
+          :disabled="stage === 'streaming'"
+        />
+        <div class="input-actions">
+          <el-button
+            type="primary"
+            :loading="stage === 'streaming'"
+            :disabled="!queryText.trim() || stage !== 'idle'"
+            @click="doAnalyze"
+            size="large"
+          >
+            {{ stage === 'streaming' ? 'AI 分析中...' : '分析需求' }}
+          </el-button>
+        </div>
       </div>
-    </div>
+    </el-card>
 
-    <div class="content-layout">
-      <!-- 左侧主区域 -->
-      <div class="main-panel">
-        <!-- 输入区 -->
-        <el-card shadow="never">
-          <template #header>
-            <span class="card-title">需求描述</span>
-          </template>
-          <el-input
-            v-model="queryText"
-            type="textarea"
-            :rows="3"
-            placeholder="描述您的采购需求，例如：需要采购 50 台办公电脑，预算 30 万，下个月到货"
-            class="query-input"
-            :disabled="stage === 'streaming'"
-          />
-          <div class="input-actions">
-            <el-button
-              type="primary"
-              :loading="stage === 'streaming'"
-              :disabled="!queryText.trim() || stage !== 'idle'"
-              @click="doAnalyze"
-              size="large"
-            >
-              {{ stage === 'streaming' ? 'AI 分析中...' : '分析需求' }}
-            </el-button>
+    <!-- 流式 Markdown 展示（可折叠） -->
+    <el-card v-if="markdownContent" shadow="never" class="collapsible-card">
+      <template #header>
+        <div class="collapse-header" @click="collapsed.markdown = !collapsed.markdown">
+          <span class="card-title">AI 分析报告</span>
+          <el-icon class="collapse-arrow" :class="{ collapsed: collapsed.markdown }"><ArrowDown /></el-icon>
+        </div>
+      </template>
+      <div v-show="!collapsed.markdown" class="collapse-body markdown-body" v-html="renderedMarkdown"></div>
+    </el-card>
+
+    <!-- 结构化分析卡片（可折叠） -->
+    <el-card v-if="analysis" shadow="never" class="collapsible-card">
+      <template #header>
+        <div class="collapse-header" @click="collapsed.analysis = !collapsed.analysis">
+          <span class="card-title">需求分析结果</span>
+          <div class="collapse-header-right">
+            <el-tag :type="analysis.is_clear ? 'success' : 'warning'" size="large">
+              {{ analysis.is_clear ? '需求清晰' : '需要补充' }}
+            </el-tag>
+            <el-icon class="collapse-arrow" :class="{ collapsed: collapsed.analysis }"><ArrowDown /></el-icon>
           </div>
-        </el-card>
+        </div>
+      </template>
+      <div v-show="!collapsed.analysis" class="collapse-body">
 
-        <!-- 流式 Markdown 展示（分析完成后折叠） -->
-        <el-card v-if="markdownContent" shadow="never" class="stream-card">
-          <template #header>
-            <div class="stream-header">
-              <span class="card-title">AI 分析报告</span>
-              <el-button
-                v-if="stage === 'analyzed' || stage === 'submitted'"
-                text
-                size="small"
-                @click="showMarkdown = !showMarkdown"
-              >
-                {{ showMarkdown ? '收起' : '展开' }}
-              </el-button>
-            </div>
-          </template>
-          <div v-show="showMarkdown" class="markdown-body" v-html="renderedMarkdown"></div>
-        </el-card>
-
-        <!-- 结构化分析卡片 -->
-        <el-card v-if="analysis" shadow="never" class="analysis-card">
-          <template #header>
-            <div class="analysis-header">
-              <span class="card-title">需求分析结果</span>
-              <el-tag :type="analysis.is_clear ? 'success' : 'warning'" size="large">
-                {{ analysis.is_clear ? '需求清晰' : '需要补充' }}
-              </el-tag>
-            </div>
-          </template>
-
-          <!-- 完整度 -->
-          <div class="completeness">
-            <div class="completeness-header">
-              <span class="label">需求完整度</span>
-              <span class="score">{{ analysis.completeness_score }}%</span>
-            </div>
-            <el-progress
-              :percentage="analysis.completeness_score"
-              :color="scoreColor(analysis.completeness_score)"
-              :stroke-width="12"
-            />
-          </div>
-
-          <!-- 摘要 -->
-          <div class="summary-section">
-            <p>{{ analysis.summary }}</p>
-          </div>
-
-          <!-- 已识别信息 -->
-          <div v-if="analysis.identified_fields.length > 0" class="identified-section">
-            <h4>✅ 已识别的信息</h4>
-            <div class="field-tags">
-              <el-tag v-for="f in analysis.identified_fields" :key="f" type="success" effect="plain">
-                {{ f }}
-              </el-tag>
-            </div>
-          </div>
-
-          <!-- 待补充信息 -->
-          <div v-if="stage === 'analyzed'" class="missing-section">
-            <h4>⚠️ 需要补充的信息</h4>
-
-            <!-- 必须项 -->
-            <div v-if="requiredFields.length > 0" class="field-group">
-              <div class="group-label">
-                <el-tag type="danger" size="small">必须</el-tag>
-                <span>以下信息必须填写或明确跳过</span>
-              </div>
-              <div v-for="item in requiredFields" :key="item.field" class="missing-item required">
-                <div class="missing-question">
-                  <span class="missing-field-name">{{ item.field }}</span>
-                  <span>{{ item.question }}</span>
-                </div>
-                <div class="missing-action">
-                  <el-input
-                    v-model="item.answer"
-                    :placeholder="'请填写' + item.field"
-                    size="small"
-                    :disabled="stage === 'submitted'"
-                  />
-                  <el-button
-                    v-if="stage !== 'submitted'"
-                    text
-                    size="small"
-                    type="warning"
-                    @click="skipField(item)"
-                  >
-                    跳过
-                  </el-button>
-                  <el-tag v-else-if="!item.answer" type="info" size="small">已跳过</el-tag>
-                </div>
-              </div>
-            </div>
-
-            <!-- 建议项 -->
-            <div v-if="recommendedFields.length > 0" class="field-group">
-              <div class="group-label">
-                <el-tag type="warning" size="small">建议</el-tag>
-                <span>有更好，没有也能继续</span>
-              </div>
-              <div v-for="item in recommendedFields" :key="item.field" class="missing-item recommended">
-                <div class="missing-question">
-                  <span class="missing-field-name">{{ item.field }}</span>
-                  <span>{{ item.question }}</span>
-                </div>
-                <div class="missing-action">
-                  <el-input
-                    v-model="item.answer"
-                    :placeholder="'请填写' + item.field"
-                    size="small"
-                    :disabled="stage === 'submitted'"
-                  />
-                  <el-button
-                    v-if="stage !== 'submitted'"
-                    text
-                    size="small"
-                    type="info"
-                    @click="skipField(item)"
-                  >
-                    跳过
-                  </el-button>
-                  <el-tag v-else-if="!item.answer" type="info" size="small">已跳过</el-tag>
-                </div>
-              </div>
-            </div>
-
-            <!-- 可选项 -->
-            <div v-if="optionalFields.length > 0" class="field-group">
-              <div class="group-label">
-                <el-tag size="small">可选</el-tag>
-                <span>默认跳过，需要时可填写</span>
-              </div>
-              <div v-for="item in optionalFields" :key="item.field" class="missing-item optional">
-                <div class="missing-question">
-                  <span class="missing-field-name">{{ item.field }}</span>
-                  <span>{{ item.question }}</span>
-                </div>
-                <div class="missing-action">
-                  <el-input
-                    v-model="item.answer"
-                    :placeholder="'可选填写'"
-                    size="small"
-                    :disabled="stage === 'submitted'"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 异常提醒 -->
-          <div v-if="analysis.anomalies.length > 0" class="anomaly-section">
-            <h4>🔍 异常提醒</h4>
-            <div
-              v-for="(item, idx) in analysis.anomalies"
-              :key="idx"
-              :class="['anomaly-item', item.severity]"
-            >
-              <el-tag :type="item.severity === 'error' ? 'danger' : 'warning'" size="small">
-                {{ item.severity === 'error' ? '错误' : '警告' }}
-              </el-tag>
-              <div class="anomaly-body">
-                <p class="anomaly-type">{{ item.type }}</p>
-                <p class="anomaly-desc">{{ item.description }}</p>
-                <p class="anomaly-suggest">建议：{{ item.suggestion }}</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- 操作栏 -->
-          <div v-if="stage === 'analyzed'" class="action-bar">
-            <el-button @click="skipRecommended" size="large">
-              跳过建议项
-            </el-button>
-            <el-button type="primary" @click="submitAnalysis" size="large">
-              提交分析
-            </el-button>
-          </div>
-        </el-card>
-
-        <!-- 最终需求单 -->
-        <el-card v-if="stage === 'submitted'" shadow="never" class="result-card">
-          <template #header>
-            <div class="result-header">
-              <span class="card-title">📋 采购需求单</span>
-              <el-tag :type="confidenceTagType" size="large">
-                置信度 {{ confidence }}%
-              </el-tag>
-            </div>
-          </template>
-          <div class="requirement-sheet">
-            <div class="sheet-row">
-              <span class="sheet-label">需求类别</span>
-              <span class="sheet-value">{{ analysis?.category }}</span>
-            </div>
-            <div class="sheet-row">
-              <span class="sheet-label">需求描述</span>
-              <span class="sheet-value">{{ queryText }}</span>
-            </div>
-            <div v-for="item in allFieldsWithAnswers" :key="item.field" class="sheet-row">
-              <span class="sheet-label">{{ item.field }}</span>
-              <span :class="['sheet-value', !item.answer ? 'skipped' : '']">
-                {{ item.answer || '未提供' }}
-              </span>
-            </div>
-            <div v-if="analysis && analysis.anomalies.length > 0" class="sheet-row anomaly">
-              <span class="sheet-label">异常提醒</span>
-              <span class="sheet-value">
-                <span v-for="(a, idx) in analysis.anomalies" :key="idx" class="anomaly-tag">
-                  <el-tag :type="a.severity === 'error' ? 'danger' : 'warning'" size="small">
-                    {{ a.description }}
-                  </el-tag>
-                </span>
-              </span>
-            </div>
-          </div>
-          <div class="sheet-tip">
-            <el-icon><InfoFilled /></el-icon>
-            <span v-if="confidence >= 80">信息较完整，可以提交询价。</span>
-            <span v-else-if="confidence >= 50">部分信息缺失，提交后审批环节可能要求补充。</span>
-            <span v-else>关键信息不足，建议补充后再提交。</span>
-          </div>
-          <div class="action-bar">
-            <el-button @click="resetAll" size="large">重新分析</el-button>
-            <el-button type="primary" size="large" @click="handleFinalSubmit">
-              确认提交
-            </el-button>
-          </div>
-        </el-card>
+      <!-- 完整度 -->
+      <div class="completeness">
+        <div class="completeness-header">
+          <span class="label">需求完整度</span>
+          <span class="score">{{ analysis.completeness_score }}%</span>
+        </div>
+        <el-progress
+          :percentage="analysis.completeness_score"
+          :color="scoreColor(analysis.completeness_score)"
+          :stroke-width="12"
+        />
       </div>
 
-      <!-- 右侧数据面板 -->
-      <div class="side-panel">
-        <!-- 操作栏：新建分析 + 锁定状态 -->
-        <el-card v-if="stage !== 'idle'" shadow="never" class="data-card">
-          <div class="action-panel">
-            <el-button v-if="isLocked" type="success" @click="newAnalysis" style="width:100%">
-              ➕ 新建分析
-            </el-button>
-            <el-tag v-if="isLocked" type="info" size="small" style="margin-top:8px">
-              当前会话已锁定，不可重复分析
-            </el-tag>
-            <el-tag v-if="saving" type="warning" size="small" style="margin-top:8px">
-              保存中...
-            </el-tag>
-          </div>
-        </el-card>
+      <!-- 摘要 -->
+      <div class="summary-section">
+        <p>{{ analysis.summary }}</p>
+      </div>
 
-        <!-- 历史分析 -->
-        <el-card shadow="never" class="data-card history-card">
-          <template #header>
-            <span class="card-title">📋 历史分析</span>
-          </template>
-          <div v-if="historyLoading" class="history-loading">加载中...</div>
-          <div v-else-if="historyList.length === 0" class="history-empty">暂无历史记录</div>
-          <div v-else class="history-list">
-            <div
-              v-for="item in historyList"
-              :key="item.session_id"
-              :class="['history-item', { active: item.session_id === sessionId }]"
-              @click="loadHistoryItem(item)"
-            >
-              <div class="history-title">{{ item.query_text || item.title }}</div>
-              <div class="history-meta">
-                <el-tag :type="item.locked ? 'success' : 'warning'" size="small" effect="plain">
-                  {{ item.locked ? '已完成' : '进行中' }}
-                </el-tag>
-                <span class="history-time">{{ formatTime(item.updated_at) }}</span>
-              </div>
-            </div>
-          </div>
-        </el-card>
+      <!-- 已识别信息 -->
+      <div v-if="analysis.identified_fields.length > 0" class="identified-section">
+        <h4>✅ 已识别的信息</h4>
+        <div class="field-tags">
+          <el-tag v-for="f in analysis.identified_fields" :key="f" type="success" effect="plain">
+            {{ f }}
+          </el-tag>
+        </div>
+      </div>
 
-        <!-- 库存状态 -->
-        <el-card v-if="analysis && analysis.stock.length > 0" shadow="never" class="data-card">
-          <template #header>
-            <span class="card-title">📦 库存状态</span>
-          </template>
-          <div v-for="item in analysis.stock" :key="item.item_name" class="stock-item">
+      <!-- 库存状态（内联） -->
+      <div v-if="analysis.stock.length > 0" class="inline-data-section">
+        <h4>📦 库存状态</h4>
+        <div class="inline-data-grid">
+          <div v-for="item in analysis.stock" :key="item.item_name" class="inline-stock-item">
             <div class="stock-info">
               <span class="stock-name">{{ item.item_name }}</span>
               <el-tag
@@ -341,43 +110,224 @@
               <span>安全库存 {{ item.safety_stock }}</span>
             </div>
           </div>
-        </el-card>
-
-        <!-- 预算状态 -->
-        <el-card v-if="analysis && analysis.budget.budget_total > 0" shadow="never" class="data-card">
-          <template #header>
-            <span class="card-title">💰 预算状态</span>
-          </template>
-          <div class="budget-item">
-            <div class="budget-header">
-              <span>{{ analysis.budget.department }}</span>
-              <el-tag
-                :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
-                size="small"
-              >
-                {{ budgetStatusLabel(analysis.budget.status) }}
-              </el-tag>
-            </div>
-            <el-progress
-              :percentage="Math.min(analysis.budget.usage_rate, 100)"
-              :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
-              :stroke-width="12"
-            />
-            <div class="budget-numbers">
-              <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
-              <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
-            </div>
-          </div>
-        </el-card>
-
-        <!-- 无数据时的占位 -->
-        <el-card v-if="!analysis && stage === 'idle'" shadow="never" class="data-card placeholder-card">
-          <div class="placeholder-content">
-            <p>输入需求描述后，库存和预算信息将在此展示</p>
-          </div>
-        </el-card>
+        </div>
       </div>
-    </div>
+
+      <!-- 预算状态（内联） -->
+      <div v-if="analysis.budget.budget_total > 0" class="inline-data-section">
+        <h4>💰 预算状态</h4>
+        <div class="inline-budget">
+          <div class="budget-header">
+            <span>{{ analysis.budget.department }}</span>
+            <el-tag
+              :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+              size="small"
+            >
+              {{ budgetStatusLabel(analysis.budget.status) }}
+            </el-tag>
+          </div>
+          <el-progress
+            :percentage="Math.min(analysis.budget.usage_rate, 100)"
+            :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+            :stroke-width="12"
+          />
+          <div class="budget-numbers">
+            <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
+            <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 待补充信息 -->
+      <div v-if="stage === 'analyzed'" class="missing-section">
+        <h4>⚠️ 需要补充的信息</h4>
+
+        <!-- 必须项 -->
+        <div v-if="requiredFields.length > 0" class="field-group">
+          <div class="group-label">
+            <el-tag type="danger" size="small">必须</el-tag>
+            <span>以下信息必须填写或明确跳过</span>
+          </div>
+          <div v-for="item in requiredFields" :key="item.field" class="missing-item required">
+            <div class="missing-question">
+              <span class="missing-field-name">{{ item.field }}</span>
+              <span>{{ item.question }}</span>
+            </div>
+            <div class="missing-action">
+              <el-input
+                v-model="item.answer"
+                :placeholder="'请填写' + item.field"
+                size="small"
+                :disabled="stage === 'submitted'"
+              />
+              <el-button
+                v-if="stage !== 'submitted'"
+                text
+                size="small"
+                type="warning"
+                @click="skipField(item)"
+              >
+                跳过
+              </el-button>
+              <el-tag v-else-if="!item.answer" type="info" size="small">已跳过</el-tag>
+            </div>
+          </div>
+        </div>
+
+        <!-- 建议项 -->
+        <div v-if="recommendedFields.length > 0" class="field-group">
+          <div class="group-label">
+            <el-tag type="warning" size="small">建议</el-tag>
+            <span>有更好，没有也能继续</span>
+          </div>
+          <div v-for="item in recommendedFields" :key="item.field" class="missing-item recommended">
+            <div class="missing-question">
+              <span class="missing-field-name">{{ item.field }}</span>
+              <span>{{ item.question }}</span>
+            </div>
+            <div class="missing-action">
+              <el-input
+                v-model="item.answer"
+                :placeholder="'请填写' + item.field"
+                size="small"
+                :disabled="stage === 'submitted'"
+              />
+              <el-button
+                v-if="stage !== 'submitted'"
+                text
+                size="small"
+                type="info"
+                @click="skipField(item)"
+              >
+                跳过
+              </el-button>
+              <el-tag v-else-if="!item.answer" type="info" size="small">已跳过</el-tag>
+            </div>
+          </div>
+        </div>
+
+        <!-- 可选项 -->
+        <div v-if="optionalFields.length > 0" class="field-group">
+          <div class="group-label">
+            <el-tag size="small">可选</el-tag>
+            <span>默认跳过，需要时可填写</span>
+          </div>
+          <div v-for="item in optionalFields" :key="item.field" class="missing-item optional">
+            <div class="missing-question">
+              <span class="missing-field-name">{{ item.field }}</span>
+              <span>{{ item.question }}</span>
+            </div>
+            <div class="missing-action">
+              <el-input
+                v-model="item.answer"
+                :placeholder="'可选填写'"
+                size="small"
+                :disabled="stage === 'submitted'"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 异常提醒 -->
+      <div v-if="analysis.anomalies.length > 0" class="anomaly-section">
+        <h4>🔍 异常提醒</h4>
+        <div
+          v-for="(item, idx) in analysis.anomalies"
+          :key="idx"
+          :class="['anomaly-item', item.severity]"
+        >
+          <el-tag :type="item.severity === 'error' ? 'danger' : 'warning'" size="small">
+            {{ item.severity === 'error' ? '错误' : '警告' }}
+          </el-tag>
+          <div class="anomaly-body">
+            <p class="anomaly-type">{{ item.type }}</p>
+            <p class="anomaly-desc">{{ item.description }}</p>
+            <p class="anomaly-suggest">建议：{{ item.suggestion }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 操作栏 -->
+      <div v-if="stage === 'analyzed'" class="action-bar">
+        <el-button @click="skipRecommended" size="large">
+          跳过建议项
+        </el-button>
+        <el-button type="primary" @click="submitAnalysis" size="large">
+          提交分析
+        </el-button>
+      </div>
+      </div><!-- /collapse-body -->
+    </el-card>
+
+    <!-- 最终需求单（可折叠） -->
+    <el-card v-if="stage === 'submitted'" shadow="never" class="collapsible-card">
+      <template #header>
+        <div class="collapse-header" @click="collapsed.result = !collapsed.result">
+          <span class="card-title">📋 {{ isFinal ? '采购需求报告' : '采购需求单' }}</span>
+          <div class="collapse-header-right">
+            <el-tag v-if="isFinal" type="success" size="large">已完成</el-tag>
+            <el-tag :type="confidenceTagType" size="large">
+              置信度 {{ confidence }}%
+            </el-tag>
+            <el-icon class="collapse-arrow" :class="{ collapsed: collapsed.result }"><ArrowDown /></el-icon>
+          </div>
+        </div>
+      </template>
+      <div v-show="!collapsed.result" class="collapse-body">
+      <div :class="['requirement-sheet', { finalized: isFinal }]">
+        <div class="sheet-row">
+          <span class="sheet-label">需求类别</span>
+          <span class="sheet-value">{{ analysis?.category }}</span>
+        </div>
+        <div class="sheet-row">
+          <span class="sheet-label">需求描述</span>
+          <span class="sheet-value">{{ queryText }}</span>
+        </div>
+        <div v-for="item in allFieldsWithAnswers" :key="item.field" class="sheet-row">
+          <span class="sheet-label">{{ getFieldLabel(item.field) }}</span>
+          <span :class="['sheet-value', !item.answer ? 'skipped' : '']">
+            {{ item.answer || '未提供' }}
+          </span>
+        </div>
+        <div v-if="analysis && analysis.anomalies.length > 0" class="sheet-row anomaly">
+          <span class="sheet-label">异常提醒</span>
+          <span class="sheet-value">
+            <span v-for="(a, idx) in analysis.anomalies" :key="idx" class="anomaly-tag">
+              <el-tag :type="a.severity === 'error' ? 'danger' : 'warning'" size="small">
+                {{ a.description }}
+              </el-tag>
+            </span>
+          </span>
+        </div>
+      </div>
+      <div class="sheet-tip">
+        <el-icon><InfoFilled /></el-icon>
+        <span v-if="confidence >= 80">信息较完整，可以提交询价。</span>
+        <span v-else-if="confidence >= 50">部分信息缺失，提交后审批环节可能要求补充。</span>
+        <span v-else>关键信息不足，建议补充后再提交。</span>
+      </div>
+      <div v-if="!isFinal" class="action-bar">
+        <el-button @click="resetAll" size="large">重新分析</el-button>
+        <el-button type="primary" size="large" @click="handleFinalSubmit">
+          确认提交
+        </el-button>
+      </div>
+      <div v-else class="final-status">
+        <el-tag type="success" size="large">✅ 已确认提交</el-tag>
+      </div>
+      </div><!-- /collapse-body -->
+    </el-card>
+
+    <!-- 锁定状态提示 -->
+    <el-card v-if="isLocked && stage === 'submitted'" shadow="never" class="locked-card">
+      <div class="locked-content">
+        <el-button type="success" @click="newAnalysis" size="large">
+          ➕ 新建分析
+        </el-button>
+        <el-tag type="info" size="small">当前会话已锁定，不可重复分析</el-tag>
+      </div>
+    </el-card>
 
     <!-- 空状态 -->
     <div v-if="stage === 'idle' && !markdownContent" class="empty-state">
@@ -399,20 +349,20 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { InfoFilled } from '@element-plus/icons-vue'
+import { InfoFilled, ArrowDown } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
+import { useRequirementStore } from '@/stores/requirement'
 import {
   saveRequirementStateApi,
   getRequirementStateApi,
-  getRequirementHistoryApi,
   lockRequirementApi,
 } from '@/api/requirement'
-import type { RequirementHistoryItem } from '@/api/requirement'
 import type { StructuredAnalysisResult, MissingFieldItem } from '@/types/requirement'
 
 const authStore = useAuthStore()
-const { isStreaming, content, error: sseError, startStream, on: onSSE, abort } = useSSE()
+const reqStore = useRequirementStore()
+const { content, error: sseError, startStream, on: onSSE, abort } = useSSE()
 
 const queryText = ref('')
 const stage = ref<'idle' | 'streaming' | 'analyzed' | 'submitted'>('idle')
@@ -421,9 +371,15 @@ const markdownContent = ref('')
 const showMarkdown = ref(false)
 const sessionId = ref('')
 const isLocked = ref(false)
-const historyList = ref<RequirementHistoryItem[]>([])
-const historyLoading = ref(false)
 const saving = ref(false)
+
+// 各区块折叠状态
+const collapsed = ref({
+  input: false,
+  markdown: true,
+  analysis: false,
+  result: false,
+})
 
 // 生成 session ID
 function generateSessionId() {
@@ -439,6 +395,16 @@ onSSE('structured_data', (raw: Record<string, unknown>) => {
 
 onUnmounted(() => {
   abort()
+})
+
+// 监听 store 中 currentSessionId 变化（从历史面板选择）
+watch(() => reqStore.currentSessionId, async (newId) => {
+  if (newId && newId !== sessionId.value) {
+    await loadState(newId)
+  } else if (!newId) {
+    // 新建分析
+    newAnalysis()
+  }
 })
 
 // ===== 状态持久化 =====
@@ -491,12 +457,13 @@ async function loadState(sid: string) {
     const res = await getRequirementStateApi(sid)
     if (res && res.stage !== 'idle') {
       sessionId.value = sid
-      stage.value = res.stage as typeof stage.value
       queryText.value = res.query_text || ''
       analysis.value = res.analysis as unknown as StructuredAnalysisResult
       markdownContent.value = res.markdown_content || ''
       isLocked.value = res.locked || false
       showMarkdown.value = !res.analysis
+      // 已锁定的会话统一显示为 submitted（最终报告）
+      stage.value = res.locked ? 'submitted' : (res.stage as typeof stage.value)
       // 恢复用户已填写的字段
       if (res.filled_fields && analysis.value?.missing_fields) {
         for (const f of analysis.value.missing_fields) {
@@ -511,23 +478,6 @@ async function loadState(sid: string) {
   }
 }
 
-async function loadHistory() {
-  historyLoading.value = true
-  try {
-    const res = await getRequirementHistoryApi(1, 50)
-    historyList.value = res?.items || []
-  } catch (e) {
-    console.error('加载历史列表失败:', e)
-  } finally {
-    historyLoading.value = false
-  }
-}
-
-async function loadHistoryItem(item: RequirementHistoryItem) {
-  if (item.session_id === sessionId.value) return
-  await loadState(item.session_id)
-}
-
 function newAnalysis() {
   sessionId.value = generateSessionId()
   stage.value = 'idle'
@@ -536,25 +486,24 @@ function newAnalysis() {
   showMarkdown.value = false
   queryText.value = ''
   isLocked.value = false
+  reqStore.setCurrentSessionId('')
 }
 
 onMounted(async () => {
-  // 从 URL 或 localStorage 恢复 session
+  // 从 localStorage 恢复 session
   const savedSid = localStorage.getItem('requirement_session_id')
   if (savedSid) {
     await loadState(savedSid)
+    reqStore.setCurrentSessionId(savedSid)
   }
   if (!sessionId.value) {
     sessionId.value = generateSessionId()
   }
-  await loadHistory()
 })
 
 // ===== 计算属性 =====
 
-const pendingFields = computed(() =>
-  (analysis.value?.missing_fields || []).filter(f => !f.answer)
-)
+const isFinal = computed(() => stage.value === 'submitted' && isLocked.value)
 
 const requiredFields = computed(() =>
   (analysis.value?.missing_fields || []).filter(f => f.level === 'required')
@@ -572,16 +521,31 @@ const allFieldsWithAnswers = computed(() =>
   analysis.value?.missing_fields || []
 )
 
-// 置信度计算：基础分 = 完整度，每跳过一个 required -15，recommended -5
+// 置信度计算：基础分 + 填充率提升 - 跳过扣分
 const confidence = computed(() => {
+  // 依赖 stage 确保切换到 submitted 时重新计算
+  void stage.value
   if (!analysis.value) return 0
-  let score = analysis.value.completeness_score
-  for (const f of analysis.value.missing_fields) {
-    if (!f.answer) {
-      score -= f.level === 'required' ? 15 : f.level === 'recommended' ? 5 : 0
+  const base = analysis.value.completeness_score
+  const fields = analysis.value.missing_fields
+  if (fields.length === 0) return base
+
+  // 计算填充率提升：按权重统计已填写比例
+  let filledWeight = 0, totalWeight = 0
+  let penalty = 0
+  for (const f of fields) {
+    const w = f.level === 'required' ? 3 : f.level === 'recommended' ? 2 : 1
+    totalWeight += w
+    if (f.answer) {
+      filledWeight += w
+    } else {
+      penalty += f.level === 'required' ? 15 : f.level === 'recommended' ? 5 : 0
     }
   }
-  return Math.max(0, Math.min(100, score))
+  // 填充率提升最多补足到 100
+  const fillRate = totalWeight > 0 ? filledWeight / totalWeight : 0
+  const boost = Math.round((100 - base) * fillRate)
+  return Math.max(0, Math.min(100, base + boost - penalty))
 })
 
 const confidenceTagType = computed(() => {
@@ -589,6 +553,36 @@ const confidenceTagType = computed(() => {
   if (confidence.value >= 50) return 'warning'
   return 'danger'
 })
+
+// 字段中文标签映射（LLM 输出的 field key → 中文显示名）
+const fieldLabelMap: Record<string, string> = {
+  delivery_date: '交付时间',
+  warranty: '保修期限',
+  installation: '安装服务',
+  quantity: '采购数量',
+  budget: '预算金额',
+  specification: '规格型号',
+  supplier: '供应商偏好',
+  quality_standard: '质量标准',
+  after_sales: '售后服务',
+  unit_price: '单价',
+  brand: '品牌要求',
+  model: '型号要求',
+  material: '材质要求',
+  color: '颜色要求',
+  size: '尺寸要求',
+  weight: '重量要求',
+  packaging: '包装要求',
+  transport: '运输要求',
+  payment_method: '付款方式',
+  delivery_location: '交付地点',
+  acceptance_criteria: '验收标准',
+  technical_requirement: '技术要求',
+}
+
+function getFieldLabel(field: string): string {
+  return fieldLabelMap[field] || field
+}
 
 // 简单 Markdown 渲染（粗略处理，仅用于展示）
 const renderedMarkdown = computed(() => {
@@ -629,6 +623,7 @@ async function doAnalyze() {
 
   // 保存 session ID 到 localStorage
   localStorage.setItem('requirement_session_id', sessionId.value)
+  reqStore.setCurrentSessionId(sessionId.value)
 
   try {
     await startStream(
@@ -650,9 +645,9 @@ async function doAnalyze() {
       stage.value = 'idle'
       ElMessage.warning('未获取到结构化分析数据，请查看下方报告')
     } else {
-      // 分析完成，保存状态
+      // 分析完成，保存状态并刷新历史
       await saveState()
-      await loadHistory()
+      await reqStore.loadHistory()
     }
   } catch (err: any) {
     ElMessage.error(err.message || '分析失败')
@@ -680,12 +675,22 @@ async function submitAnalysis() {
     f => f.level === 'required' && !f.answer
   )
   if (unansweredRequired.length > 0) {
-    ElMessage.warning(`请填写或跳过「${unansweredRequired[0].field}」`)
+    ElMessage.warning(`请填写或跳过「${getFieldLabel(unansweredRequired[0].field)}」`)
     return
   }
 
+  // 进入预览阶段（显示需求单 + 操作按钮，尚未锁定）
   stage.value = 'submitted'
-  // 保存状态并锁定
+  await saveState()
+  ElMessage.success('需求单已生成，请确认信息后提交')
+}
+
+function resetAll() {
+  newAnalysis()
+}
+
+async function handleFinalSubmit() {
+  // 锁定会话，保存最终状态
   await saveState()
   try {
     await lockRequirementApi(sessionId.value)
@@ -693,16 +698,8 @@ async function submitAnalysis() {
   } catch (e) {
     console.error('锁定会话失败:', e)
   }
-  await loadHistory()
-  ElMessage.success('需求单已生成')
-}
-
-function resetAll() {
-  newAnalysis()
-}
-
-function handleFinalSubmit() {
-  ElMessage.success('需求单已提交，即将跳转到询价流程')
+  await reqStore.loadHistory()
+  ElMessage.success('需求单已确认提交')
   // TODO: 对接后续询价/审批流程
 }
 
@@ -720,21 +717,6 @@ function budgetStatusLabel(s: string): string {
 function formatMoney(n: number): string {
   return n.toLocaleString('zh-CN')
 }
-
-function formatTime(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const now = new Date()
-  const diffMs = now.getTime() - d.getTime()
-  const diffMin = Math.floor(diffMs / 60000)
-  if (diffMin < 1) return '刚刚'
-  if (diffMin < 60) return `${diffMin}分钟前`
-  const diffHour = Math.floor(diffMin / 60)
-  if (diffHour < 24) return `${diffHour}小时前`
-  const diffDay = Math.floor(diffHour / 24)
-  if (diffDay < 7) return `${diffDay}天前`
-  return d.toLocaleDateString('zh-CN')
-}
 </script>
 
 <style scoped lang="scss">
@@ -742,34 +724,54 @@ function formatTime(iso: string): string {
   padding: 24px;
   height: 100%;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.page-header {
-  margin-bottom: 20px;
+// ===== 可折叠卡片 =====
+.collapsible-card {
+  :deep(.el-card__header) {
+    padding: 0;
+  }
 
-  .header-content {
-    h2 { font-size: 20px; font-weight: 700; color: #0F3B3E; margin: 0 0 6px; }
-    p { font-size: 14px; color: #6b7280; margin: 0; }
+  :deep(.el-card__body) {
+    padding: 0;
   }
 }
 
-.content-layout {
-  display: grid;
-  grid-template-columns: 1fr 340px;
-  gap: 20px;
-  align-items: start;
+.collapse-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+
+  &:hover {
+    background: #f9fafb;
+  }
 }
 
-.main-panel {
+.collapse-header-right {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  gap: 8px;
 }
 
-.side-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.collapse-arrow {
+  font-size: 14px;
+  color: #9ca3af;
+  transition: transform 0.25s;
+
+  &.collapsed {
+    transform: rotate(-90deg);
+  }
+}
+
+.collapse-body {
+  padding: 0 20px 20px;
 }
 
 .card-title {
@@ -793,14 +795,6 @@ function formatTime(iso: string): string {
 }
 
 // ===== 流式 Markdown =====
-.stream-card {
-  .stream-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
 .markdown-body {
   font-size: 14px;
   line-height: 1.8;
@@ -814,14 +808,6 @@ function formatTime(iso: string): string {
 }
 
 // ===== 分析卡片 =====
-.analysis-card {
-  .analysis-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
 .completeness {
   padding: 12px 0;
 
@@ -845,7 +831,7 @@ function formatTime(iso: string): string {
   p { margin: 0; font-size: 14px; color: #374151; line-height: 1.6; }
 }
 
-.identified-section, .missing-section, .anomaly-section {
+.identified-section, .missing-section, .anomaly-section, .inline-data-section {
   margin-top: 16px;
 
   h4 { font-size: 15px; color: #0F3B3E; margin: 0 0 12px; }
@@ -855,6 +841,60 @@ function formatTime(iso: string): string {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+// ===== 内联数据（库存/预算） =====
+.inline-data-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.inline-stock-item {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+
+  .stock-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+
+    .stock-name { font-size: 14px; font-weight: 500; color: #374151; }
+  }
+
+  .stock-numbers {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #6b7280;
+  }
+}
+
+.inline-budget {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+
+  .budget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #374151;
+  }
+
+  .budget-numbers {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 13px;
+    color: #6b7280;
+  }
 }
 
 // ===== 缺失字段表单 =====
@@ -927,11 +967,18 @@ function formatTime(iso: string): string {
 }
 
 // ===== 需求单 =====
-.result-card {
-  .result-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.final-status {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #f3f4f6;
+}
+
+.requirement-sheet.finalized {
+  .sheet-row .sheet-label {
+    color: #0F3B3E;
+    font-weight: 600;
   }
 }
 
@@ -978,59 +1025,14 @@ function formatTime(iso: string): string {
   color: #0369a1;
 }
 
-// ===== 数据面板 =====
-.data-card {
-  .stock-item {
-    padding: 12px 0;
-    border-bottom: 1px solid #f3f4f6;
-
-    &:last-child { border-bottom: none; }
-
-    .stock-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-
-      .stock-name { font-size: 14px; font-weight: 500; color: #374151; }
-    }
-
-    .stock-numbers {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 4px;
-      font-size: 12px;
-      color: #6b7280;
-    }
-  }
-
-  .budget-item {
-    .budget-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      font-size: 14px;
-      font-weight: 500;
-      color: #374151;
-    }
-
-    .budget-numbers {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 6px;
-      font-size: 13px;
-      color: #6b7280;
-    }
-  }
-}
-
-.placeholder-card {
-  .placeholder-content {
-    text-align: center;
-    padding: 20px 0;
-    color: #9ca3af;
-    font-size: 13px;
+// ===== 锁定状态 =====
+.locked-card {
+  .locked-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 8px 0;
   }
 }
 
@@ -1053,70 +1055,5 @@ function formatTime(iso: string): string {
 
   .empty-title { font-size: 18px; font-weight: 600; color: #0F3B3E; }
   .empty-desc { font-size: 14px; color: #6b7280; }
-}
-
-// ===== 历史分析 =====
-.history-card {
-  :deep(.el-card__header) {
-    padding: 12px 16px;
-  }
-}
-
-.history-loading, .history-empty {
-  text-align: center;
-  padding: 16px 0;
-  color: #9ca3af;
-  font-size: 13px;
-}
-
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 400px;
-  overflow-y: auto;
-}
-
-.history-item {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: #0F3B3E;
-    background: #f9fafb;
-  }
-
-  &.active {
-    border-color: #0F3B3E;
-    background: #E7EBEB;
-  }
-
-  .history-title {
-    font-size: 13px;
-    color: #374151;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .history-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 6px;
-
-    .history-time {
-      font-size: 12px;
-      color: #9ca3af;
-    }
-  }
-}
-
-.action-panel {
-  text-align: center;
-  padding: 4px 0;
 }
 </style>

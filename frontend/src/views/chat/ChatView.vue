@@ -81,9 +81,7 @@ import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import type { ChatMessage, ToolCallInfo, RecentMemory } from '@/types/chat'
-import { createSessionApi } from '@/api/session'
-import { getChatHistoryApi } from '@/api/chat'
-import { listSessionsApi } from '@/api/session'
+import { getMessagesApi } from '@/api/message'
 
 const authStore = useAuthStore()
 const chatStore = useChatStore()
@@ -114,6 +112,12 @@ onSSE('session', (data: Record<string, unknown>) => {
   }
 })
 
+onSSE('intent', (data: Record<string, unknown>) => {
+  if (data.intent) {
+    chatStore.currentIntent = data.intent as any
+  }
+})
+
 onSSE('tool_call', (data: Record<string, unknown>) => {
   toolCalls.value.push({
     tool: data.tool as string || 'unknown',
@@ -127,6 +131,13 @@ onSSE('tool_result', (data: Record<string, unknown>) => {
     const last = toolCalls.value[toolCalls.value.length - 1]
     last.result = data.result as Record<string, unknown>
     last.status = 'completed'
+  }
+})
+
+onSSE('structured_data', (data: Record<string, unknown>) => {
+  // 保存结构化结果到当前 assistant 消息
+  if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
+    messages.value[lastAssistantIdx].result_data = data
   }
 })
 
@@ -153,6 +164,13 @@ watch(content, (newContent) => {
 // 流式结束
 watch(isStreaming, (streaming) => {
   if (!streaming) {
+    // 保存 AI 回复到后端
+    if (lastAssistantIdx >= 0 && messages.value[lastAssistantIdx]) {
+      const assistantMsg = messages.value[lastAssistantIdx]
+      if (assistantMsg.content) {
+        chatStore.saveAssistantMessage(assistantMsg.content, assistantMsg.result_data)
+      }
+    }
     lastAssistantIdx = -1
     toolCalls.value = []
     scrollToBottom()
@@ -167,19 +185,7 @@ watch(sseError, (err) => {
 })
 
 async function refreshSessionList() {
-  try {
-    const res = await listSessionsApi()
-    chatStore.sessions = res.items.map(item => ({
-      session_id: item.session_id,
-      title: item.title || '新对话',
-      message_count: item.message_count || 0,
-      last_message: item.last_message || '',
-      created_at: item.created_at || '',
-      last_active_at: item.last_message_at || item.updated_at || '',
-    }))
-  } catch {
-    // silent
-  }
+  await chatStore.loadSessionsByCategory()
 }
 
 // 切换会话时加载历史消息
@@ -195,12 +201,13 @@ watch(() => chatStore.currentSessionId, async (newId, oldId) => {
 
 async function loadHistory(sessionId: string) {
   try {
-    const res = await getChatHistoryApi(sessionId)
+    const res = await getMessagesApi(sessionId, 1, 200)
     messages.value = res.items.map(item => ({
       id: String(item.id),
       role: item.role as 'user' | 'assistant',
       content: item.content || '',
       timestamp: new Date(item.created_at).getTime() || Date.now(),
+      result_data: item.result_data,
     }))
     scrollToBottom()
   } catch {
@@ -245,14 +252,19 @@ async function handleSend(message: string, fileIds: string[]) {
   // 确保有 session
   let sessionId = chatStore.currentSessionId
   if (!sessionId) {
-    try {
-      const res = await createSessionApi({ title: msgText.substring(0, 50) })
-      sessionId = res.session_id
-      chatStore.currentSessionId = sessionId
+    const newSessionId = await chatStore.createSessionWithCategory(
+      chatStore.currentCategory || 'chat',
+      msgText.substring(0, 50)
+    )
+    sessionId = newSessionId || ''
+    if (sessionId) {
       refreshSessionList()
-    } catch {
-      sessionId = ''
     }
+  }
+
+  // 保存用户消息到后端
+  if (sessionId) {
+    chatStore.saveUserMessage(msgText)
   }
 
   try {

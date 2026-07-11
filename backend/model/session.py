@@ -48,6 +48,10 @@ class ChatSession(Base, TimestampMixin):
     requirement_state: Mapped[Optional[dict]] = mapped_column(
         JSON, nullable=True, comment="需求分析状态快照"
     )
+    category: Mapped[str] = mapped_column(
+        String(20), default="chat", nullable=False, index=True,
+        comment="会话分类: chat/requirement/supplier/match"
+    )
 
     def __repr__(self) -> str:
         return f"<ChatSession(id={self.id}, session_id='{self.session_id}', title='{self.title}')>"

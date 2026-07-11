@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from backend.api.v1 import auth
 from backend.api.v1 import chat
+from backend.api.v1 import chat_message
 from backend.api.v1 import match
 from backend.api.v1 import requirement
 from backend.api.v1 import session
@@ -20,6 +21,7 @@ async def health_check():
 
 api_router.include_router(auth.router)
 api_router.include_router(chat.router)
+api_router.include_router(chat_message.router)
 api_router.include_router(upload.router)
 api_router.include_router(match.router)
 api_router.include_router(requirement.router)
