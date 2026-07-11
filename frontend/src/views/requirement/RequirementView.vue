@@ -12,6 +12,9 @@
           <div class="final-report-actions">
             <el-tag type="success" size="large">✅ 已确认提交</el-tag>
             <el-tag :type="confidenceTagType" size="large">置信度 {{ confidence }}%</el-tag>
+            <el-button @click="downloadReport" size="large">
+              📥 下载报告
+            </el-button>
             <el-button type="primary" @click="newAnalysis" size="large">
               ➕ 新建分析
             </el-button>
@@ -589,7 +592,7 @@ import {
   lockRequirementApi,
 } from '@/api/requirement'
 import { createSessionApi } from '@/api/session'
-import { saveMessageApi, getMessagesApi } from '@/api/message'
+import { saveMessageApi, updateMessageApi, getMessagesApi } from '@/api/message'
 import type { StructuredAnalysisResult, MissingFieldItem } from '@/types/requirement'
 
 const authStore = useAuthStore()
@@ -606,6 +609,7 @@ const isLocked = ref(false)
 const saving = ref(false)
 const showSubmitDialog = ref(false)
 const submitting = ref(false)
+const assistantMessageId = ref<string | null>(null)
 
 // 各区块折叠状态
 const collapsed = ref({
@@ -744,6 +748,7 @@ async function loadStateFromMessages(sid: string) {
         const rd = msg.result_data as Record<string, unknown>
         // 最终报告
         if (rd.type === 'requirement_report') {
+          assistantMessageId.value = msg.id
           analysis.value = rd.analysis as StructuredAnalysisResult
           isLocked.value = true
           stage.value = 'submitted'
@@ -761,6 +766,7 @@ async function loadStateFromMessages(sid: string) {
         }
         // 普通分析结果（非最终报告）
         if (rd.completeness_score !== undefined || rd.category) {
+          assistantMessageId.value = msg.id
           analysis.value = rd as unknown as StructuredAnalysisResult
           stage.value = 'analyzed'
           markdownContent.value = msg.content || ''
@@ -792,6 +798,7 @@ function newAnalysis() {
   showMarkdown.value = false
   queryText.value = ''
   isLocked.value = false
+  assistantMessageId.value = null
   reqStore.setCurrentSessionId('')
   localStorage.removeItem('requirement_session_id')
   // 重置折叠状态
@@ -865,32 +872,52 @@ const confidenceTagType = computed(() => {
 
 // 字段中文标签映射（LLM 输出的 field key → 中文显示名）
 const fieldLabelMap: Record<string, string> = {
-  delivery_date: '交付时间',
-  warranty: '保修期限',
-  installation: '安装服务',
+  // 需求相关
+  item_detail: '物品详情',
+  item_name: '物品名称',
+  item: '物品',
   quantity: '采购数量',
   budget: '预算金额',
   specification: '规格型号',
-  supplier: '供应商偏好',
-  quality_standard: '质量标准',
-  after_sales: '售后服务',
-  unit_price: '单价',
   brand: '品牌要求',
   model: '型号要求',
+  supplier: '供应商偏好',
+  // 质量与验收
+  quality: '质量要求',
+  quality_standard: '质量标准',
+  acceptance_criteria: '验收标准',
+  inspection: '检验要求',
+  // 交付与物流
+  delivery_date: '交付时间',
+  delivery_location: '交付地点',
+  transport: '运输要求',
+  packaging: '包装要求',
+  // 售后与保修
+  warranty: '保修期限',
+  after_sales: '售后服务',
+  installation: '安装服务',
+  // 商务条款
+  unit_price: '单价',
+  payment_method: '付款方式',
+  contract: '合同要求',
+  // 材料与规格
   material: '材质要求',
   color: '颜色要求',
   size: '尺寸要求',
   weight: '重量要求',
-  packaging: '包装要求',
-  transport: '运输要求',
-  payment_method: '付款方式',
-  delivery_location: '交付地点',
-  acceptance_criteria: '验收标准',
   technical_requirement: '技术要求',
+  // 其他
+  priority: '优先级',
+  purpose: '用途说明',
+  department: '使用部门',
+  project: '所属项目',
+  remark: '备注',
 }
 
 function getFieldLabel(field: string): string {
-  return fieldLabelMap[field] || field
+  if (fieldLabelMap[field]) return fieldLabelMap[field]
+  // 对未知字段，去掉下划线转中文展示，避免显示英文
+  return field.replace(/_/g, ' ')
 }
 
 // 简单 Markdown 渲染（粗略处理，仅用于展示）
@@ -981,12 +1008,13 @@ async function doAnalyze() {
     } else {
       // 分析完成，保存 AI 回复到 ChatMessage 表
       try {
-        await saveMessageApi({
+        const savedMsg = await saveMessageApi({
           session_id: sessionId.value,
           role: 'assistant',
           content: content.value,
           result_data: analysis.value as unknown as Record<string, unknown>,
         })
+        assistantMessageId.value = savedMsg?.id || null
       } catch (e) {
         console.error('保存AI消息失败:', e)
       }
@@ -1039,19 +1067,19 @@ async function confirmSubmit() {
 }
 
 async function handleFinalSubmit() {
-  // 设置为 submitted 阶段
+  // 设置为 submitted 阶段 + 锁定状态
   stage.value = 'submitted'
+  isLocked.value = true
 
-  // 锁定会话，保存最终状态
-  await saveState()
+  // 先锁定后保存，确保 requirement_state.locked = true
   try {
     await lockRequirementApi(sessionId.value)
-    isLocked.value = true
   } catch (e) {
     console.error('锁定会话失败:', e)
   }
+  await saveState()
 
-  // 将最终报告作为 AI 回复的 result_data 保存到 ChatMessage 表
+  // 更新 AI 消息为最终报告（而非新建）
   try {
     const finalReport = {
       type: 'requirement_report',
@@ -1066,12 +1094,17 @@ async function handleFinalSubmit() {
       confidence: confidence.value,
       submitted_at: new Date().toISOString(),
     }
-    await saveMessageApi({
-      session_id: sessionId.value,
-      role: 'assistant',
-      content: `📋 采购需求报告\n\n需求类别: ${analysis.value?.category}\n需求描述: ${queryText.value}\n置信度: ${confidence.value}%`,
-      result_data: finalReport,
-    })
+    const reportContent = `📋 采购需求报告\n\n需求类别: ${analysis.value?.category}\n需求描述: ${queryText.value}\n置信度: ${confidence.value}%`
+    const reportData = { session_id: sessionId.value, content: reportContent, result_data: finalReport }
+
+    if (assistantMessageId.value) {
+      // 更新已有消息
+      await updateMessageApi(assistantMessageId.value, reportData)
+    } else {
+      // 兜底：如果没有 ID 则新建
+      const saved = await saveMessageApi({ ...reportData, role: 'assistant' })
+      assistantMessageId.value = saved?.id || null
+    }
   } catch (e) {
     console.error('保存最终报告失败:', e)
   }
@@ -1093,6 +1126,81 @@ function budgetStatusLabel(s: string): string {
 
 function formatMoney(n: number): string {
   return n.toLocaleString('zh-CN')
+}
+
+function downloadReport() {
+  if (!analysis.value) return
+
+  const filledRows = allFieldsWithAnswers.value.map(item => {
+    const label = getFieldLabel(item.field)
+    const levelTag = item.level === 'required' ? '[必须]' : item.level === 'recommended' ? '[建议]' : '[可选]'
+    const value = item.answer || '未提供'
+    return `<tr><td style="padding:8px 12px;border-bottom:1px solid #eee;color:#6b7280;width:180px;">${levelTag} ${label}</td><td style="padding:8px 12px;border-bottom:1px solid #eee;">${value}</td></tr>`
+  }).join('')
+
+  const stockRows = (analysis.value.stock || []).map(item => {
+    const statusText = item.status === 'critical' ? '紧缺' : item.status === 'low' ? '偏低' : '充足'
+    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;">${item.item_name}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${item.current_stock}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${item.safety_stock}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${statusText}</td></tr>`
+  }).join('')
+
+  const anomalyRows = (analysis.value.anomalies || []).map(a => {
+    const sev = a.severity === 'error' ? '错误' : '警告'
+    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;">${sev}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.type}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.description}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.suggestion}</td></tr>`
+  }).join('')
+
+  const budgetHtml = analysis.value.budget?.budget_total > 0 ? `
+    <h3 style="margin:24px 0 12px;color:#0F3B3E;font-size:16px;">💰 预算状态</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <tr><td style="padding:6px 12px;color:#6b7280;">部门</td><td style="padding:6px 12px;">${analysis.value.budget.department}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">总预算</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_total)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">已用</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_used)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">剩余</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_available)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">状态</td><td style="padding:6px 12px;">${budgetStatusLabel(analysis.value.budget.status)}</td></tr>
+    </table>` : ''
+
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>采购需求报告</title>
+<style>body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;padding:40px;color:#111827;max-width:800px;margin:0 auto;}
+h1{color:#0F3B3E;font-size:22px;border-bottom:2px solid #0F3B3E;padding-bottom:8px;}
+h3{color:#0F3B3E;font-size:16px;margin:24px 0 12px;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;margin-right:4px;}
+.tag-success{background:#d1fae5;color:#065f46;}
+.tag-warning{background:#fef3c7;color:#92400e;}
+.tag-danger{background:#fee2e2;color:#991b1b;}
+.meta{color:#6b7280;font-size:12px;margin-top:32px;text-align:center;border-top:1px solid #eee;padding-top:12px;}
+</style></head><body>
+<h1>📋 采购需求报告</h1>
+<p style="color:#6b7280;font-size:13px;">生成时间：${new Date().toLocaleString('zh-CN')}</p>
+
+<h3>基本信息</h3>
+<table>
+  <tr><td style="padding:6px 12px;color:#6b7280;width:120px;">需求类别</td><td style="padding:6px 12px;">${analysis.value.category}</td></tr>
+  <tr><td style="padding:6px 12px;color:#6b7280;">需求描述</td><td style="padding:6px 12px;">${queryText.value}</td></tr>
+  <tr><td style="padding:6px 12px;color:#6b7280;">完整度</td><td style="padding:6px 12px;">${analysis.value.completeness_score}%</td></tr>
+  <tr><td style="padding:6px 12px;color:#6b7280;">置信度</td><td style="padding:6px 12px;">${confidence.value}%</td></tr>
+  <tr><td style="padding:6px 12px;color:#6b7280;">摘要</td><td style="padding:6px 12px;">${analysis.value.summary}</td></tr>
+</table>
+
+${(analysis.value.identified_fields || []).length > 0 ? `<h3>✅ 已识别信息</h3><p>${analysis.value.identified_fields.join('、')}</p>` : ''}
+
+${stockRows ? `<h3>📦 库存状态</h3><table><tr style="background:#f9fafb;"><th style="padding:6px 12px;text-align:left;">物品</th><th style="padding:6px 12px;text-align:left;">库存</th><th style="padding:6px 12px;text-align:left;">安全库存</th><th style="padding:6px 12px;text-align:left;">状态</th></tr>${stockRows}</table>` : ''}
+
+${budgetHtml}
+
+${filledRows ? `<h3>📝 补充信息</h3><table>${filledRows}</table>` : ''}
+
+${anomalyRows ? `<h3>🔍 异常提醒</h3><table><tr style="background:#f9fafb;"><th style="padding:6px 12px;text-align:left;">级别</th><th style="padding:6px 12px;text-align:left;">类型</th><th style="padding:6px 12px;text-align:left;">描述</th><th style="padding:6px 12px;text-align:left;">建议</th></tr>${anomalyRows}</table>` : ''}
+
+<div class="meta">采购智能 AI Agent · 需求分析报告</div>
+</body></html>`
+
+  const win = window.open('', '_blank')
+  if (win) {
+    win.document.write(html)
+    win.document.close()
+    setTimeout(() => win.print(), 300)
+  }
 }
 </script>
 

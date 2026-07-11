@@ -21,13 +21,18 @@ export const useRequirementStore = defineStore('requirement', () => {
     historyLoading.value = true
     try {
       const res = await listSessionsApi(1, 50, 'requirement')
-      historyList.value = (res.items || []).map((s: ChatSession) => ({
-        session_id: s.session_id,
-        title: s.title || '需求分析',
-        locked: false, // 具体锁定状态在加载会话详情时确定
-        created_at: s.created_at || '',
-        updated_at: s.updated_at || s.last_message_at || '',
-      }))
+      historyList.value = (res.items || []).map((s: any) => {
+        const rs = s.requirement_state
+        const locked = rs?.locked === true
+        const queryText = rs?.query_text || ''
+        return {
+          session_id: s.session_id,
+          title: queryText ? queryText.substring(0, 50) : (s.title || '需求分析'),
+          locked,
+          created_at: s.created_at || '',
+          updated_at: s.updated_at || s.last_message_at || '',
+        }
+      })
     } catch (e) {
       console.error('加载历史列表失败:', e)
     } finally {

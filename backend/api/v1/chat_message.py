@@ -19,6 +19,40 @@ from backend.repository.chat_message_repo import ChatMessageRepo
 router = APIRouter(prefix="/messages", tags=["消息管理"])
 
 
+@router.put("/{message_id}")
+async def update_message(
+    message_id: str,
+    request: MessageSaveRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """更新一条消息"""
+    repo = ChatMessageRepo(db)
+    message = await repo.get_by_id(message_id)
+    if not message:
+        return success_response(data=None, message="消息不存在")
+
+    # 更新字段
+    if request.content:
+        message.content = request.content
+    if request.result_data is not None:
+        message.result_data = request.result_data
+    await db.commit()
+    await db.refresh(message)
+
+    return success_response(
+        data=MessageItem(
+            id=message.id,
+            session_id=message.session_id,
+            role=message.role,
+            content=message.content,
+            result_data=message.result_data,
+            created_at=message.created_at.isoformat() if message.created_at else "",
+        ),
+        message="消息更新成功",
+    )
+
+
 @router.post("")
 async def save_message(
     request: MessageSaveRequest,

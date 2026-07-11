@@ -16,6 +16,13 @@ class ChatMessageRepo(BaseRepository[ChatMessage]):
     def __init__(self, db: AsyncSession):
         super().__init__(ChatMessage, db)
 
+    async def get_by_id(self, id: str) -> Optional[ChatMessage]:
+        """根据 UUID 获取消息"""
+        result = await self.db.execute(
+            select(ChatMessage).where(ChatMessage.id == id)
+        )
+        return result.scalar_one_or_none()
+
     async def create_message(
         self,
         session_id: str,

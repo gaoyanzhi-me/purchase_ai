@@ -58,6 +58,7 @@ export interface ChatSession {
   created_at: string
   updated_at?: string
   last_active_at?: string
+  requirement_state?: Record<string, unknown> | null
 }
 
 export interface ChatStreamRequest {

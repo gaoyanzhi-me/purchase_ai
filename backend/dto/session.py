@@ -32,6 +32,7 @@ class SessionItem(BaseModel):
     last_message_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
+    requirement_state: Optional[dict] = None
 
 
 class SessionListResponse(BaseModel):

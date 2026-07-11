@@ -10,9 +10,9 @@ ALTER TABLE chat_session
 
 CREATE INDEX ix_chat_session_category ON chat_session(category);
 
--- 2. 创建 chat_message 表
+-- 2. 创建 chat_message 表（UUID 主键）
 CREATE TABLE IF NOT EXISTS chat_message (
-  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '消息ID',
+  id VARCHAR(32) NOT NULL COMMENT '消息ID（UUID）',
   session_id VARCHAR(64) NOT NULL COMMENT '所属会话ID',
   role VARCHAR(20) NOT NULL COMMENT '角色: user/assistant/system/tool',
   content TEXT NOT NULL COMMENT '消息文本内容',

@@ -19,7 +19,7 @@ class MessageSaveRequest(BaseModel):
 
 class MessageItem(BaseModel):
     """消息列表项"""
-    id: int
+    id: str
     session_id: str
     role: str
     content: str

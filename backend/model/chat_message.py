@@ -6,13 +6,18 @@
 支持结构化结果数据（需求报告/供应商评估报告/匹配报告等）。
 """
 
+import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import String, BigInteger, Text, DateTime, JSON, ForeignKey
+from sqlalchemy import String, Text, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+
+
+def _generate_uuid() -> str:
+    return uuid.uuid4().hex
 
 
 class ChatMessage(Base):
@@ -20,8 +25,8 @@ class ChatMessage(Base):
 
     __tablename__ = "chat_message"
 
-    id: Mapped[int] = mapped_column(
-        BigInteger, primary_key=True, autoincrement=True, comment="消息ID"
+    id: Mapped[str] = mapped_column(
+        String(32), primary_key=True, default=_generate_uuid, comment="消息ID（UUID）"
     )
     session_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("chat_session.session_id"),

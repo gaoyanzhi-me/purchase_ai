@@ -81,6 +81,7 @@ class SessionService:
                 last_message_at=s.last_message_at,
                 created_at=s.created_at,
                 updated_at=s.updated_at,
+                requirement_state=s.requirement_state,
             )
             for s in sessions
         ]

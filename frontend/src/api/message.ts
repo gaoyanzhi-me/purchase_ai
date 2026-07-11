@@ -8,7 +8,7 @@ export interface MessageSaveParams {
 }
 
 export interface MessageItem {
-  id: number
+  id: string
   session_id: string
   role: string
   content: string
@@ -26,6 +26,11 @@ export interface MessageListResponse {
 /** 保存一条消息 */
 export function saveMessageApi(params: MessageSaveParams): Promise<MessageItem> {
   return api.post('/messages', params)
+}
+
+/** 更新一条消息 */
+export function updateMessageApi(messageId: string, params: Partial<MessageSaveParams>): Promise<MessageItem> {
+  return api.put(`/messages/${messageId}`, params)
 }
 
 /** 获取会话的消息列表 */
