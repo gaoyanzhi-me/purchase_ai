@@ -7,8 +7,8 @@ def create_checkpoint_saver(ttl: int = 3600):
     """创建 Checkpoint Saver（优先 Redis，回退 Memory）
 
     langgraph-checkpoint-redis v0.5+ 依赖 RediSearch 模块（FT.* 命令），
-    需要 Redis Stack 或手动加载 RediSearch 模块。若 Redis 未安装该模块，
-    自动回退到 MemorySaver（仅内存，重启丢失）。
+    需要 Redis Stack 或手动加载 RediSearch 模块。若 Redis 未安装该模块
+    或 RedisSaver 未实现异步方法（aget_tuple），自动回退到 MemorySaver。
 
     Args:
         ttl: Checkpoint 过期时间（秒，仅 Redis 有效，内部转为分钟）
@@ -17,17 +17,17 @@ def create_checkpoint_saver(ttl: int = 3600):
         RedisSaver 或 MemorySaver 实例
     """
     try:
-        from langgraph.checkpoint.redis import RedisSaver
+        from langgraph.checkpoint.redis import AsyncRedisSaver
         from backend.core.redis import get_redis_url
 
         redis_url = get_redis_url()
-        logger.info(f"创建 RedisSaver: {redis_url} (TTL={ttl}s)")
-        saver = RedisSaver(
+        logger.info(f"创建 AsyncRedisSaver: {redis_url} (TTL={ttl}s)")
+        saver = AsyncRedisSaver(
             redis_url=redis_url,
             ttl={"default_ttl": max(1, ttl // 60), "refresh_on_read": True},
         )
         saver.setup()
-        logger.info("RedisSaver 初始化完成（索引已创建）")
+        logger.info("AsyncRedisSaver 初始化完成（索引已创建）")
         return saver
     except ImportError as e:
         logger.warning(f"langgraph-checkpoint-redis 未安装 ({e})，回退 MemorySaver")

@@ -116,3 +116,51 @@ class SessionRepo:
         )
         result = await self.db.execute(stmt)
         return result.rowcount > 0
+
+    # ── 需求分析状态 ──────────────────────────────────────
+
+    async def update_requirement_state(self, session_id: str, state: dict) -> bool:
+        """保存/更新需求分析状态快照"""
+        stmt = (
+            update(ChatSession)
+            .where(ChatSession.session_id == session_id)
+            .values(requirement_state=state)
+        )
+        result = await self.db.execute(stmt)
+        return result.rowcount > 0
+
+    async def get_requirement_state(self, session_id: str) -> Optional[dict]:
+        """获取需求分析状态快照"""
+        session = await self.get_by_session_id(session_id)
+        return session.requirement_state if session else None
+
+    async def list_requirement_analyses(
+        self, user_id: int, limit: int = 20, offset: int = 0
+    ) -> List[ChatSession]:
+        """查询有需求分析历史的会话（按更新时间倒序）"""
+        stmt = (
+            select(ChatSession)
+            .where(
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.requirement_state.isnot(None),
+            )
+            .order_by(desc(ChatSession.updated_at), desc(ChatSession.id))
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
+    async def count_requirement_analyses(self, user_id: int) -> int:
+        """统计用户需求分析历史数量"""
+        stmt = (
+            select(func.count())
+            .where(
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.requirement_state.isnot(None),
+            )
+        )
+        result = await self.db.execute(stmt)
+        return result.scalar() or 0

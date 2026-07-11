@@ -75,6 +75,10 @@ class ChatService:
             file_paths = self._resolve_file_ids(file_ids)
             if file_paths:
                 business_context.update(file_paths)
+                # 文件类型标记，供意图识别使用
+                business_context["has_po"] = "po_file_path" in file_paths
+                business_context["has_receipt"] = "receipt_file_path" in file_paths
+                business_context["has_invoice"] = "invoice_file_path" in file_paths
         if intent:
             business_context["intent"] = intent
 

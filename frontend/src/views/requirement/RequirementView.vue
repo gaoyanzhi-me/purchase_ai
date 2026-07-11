@@ -35,7 +35,7 @@
             <el-button
               type="primary"
               :loading="stage === 'streaming'"
-              :disabled="!queryText.trim() || stage === 'streaming'"
+              :disabled="!queryText.trim() || stage !== 'idle'"
               @click="doAnalyze"
               size="large"
             >
@@ -102,7 +102,7 @@
           </div>
 
           <!-- 待补充信息 -->
-          <div v-if="pendingFields.length > 0" class="missing-section">
+          <div v-if="stage === 'analyzed'" class="missing-section">
             <h4>⚠️ 需要补充的信息</h4>
 
             <!-- 必须项 -->
@@ -275,6 +275,46 @@
 
       <!-- 右侧数据面板 -->
       <div class="side-panel">
+        <!-- 操作栏：新建分析 + 锁定状态 -->
+        <el-card v-if="stage !== 'idle'" shadow="never" class="data-card">
+          <div class="action-panel">
+            <el-button v-if="isLocked" type="success" @click="newAnalysis" style="width:100%">
+              ➕ 新建分析
+            </el-button>
+            <el-tag v-if="isLocked" type="info" size="small" style="margin-top:8px">
+              当前会话已锁定，不可重复分析
+            </el-tag>
+            <el-tag v-if="saving" type="warning" size="small" style="margin-top:8px">
+              保存中...
+            </el-tag>
+          </div>
+        </el-card>
+
+        <!-- 历史分析 -->
+        <el-card shadow="never" class="data-card history-card">
+          <template #header>
+            <span class="card-title">📋 历史分析</span>
+          </template>
+          <div v-if="historyLoading" class="history-loading">加载中...</div>
+          <div v-else-if="historyList.length === 0" class="history-empty">暂无历史记录</div>
+          <div v-else class="history-list">
+            <div
+              v-for="item in historyList"
+              :key="item.session_id"
+              :class="['history-item', { active: item.session_id === sessionId }]"
+              @click="loadHistoryItem(item)"
+            >
+              <div class="history-title">{{ item.query_text || item.title }}</div>
+              <div class="history-meta">
+                <el-tag :type="item.locked ? 'success' : 'warning'" size="small" effect="plain">
+                  {{ item.locked ? '已完成' : '进行中' }}
+                </el-tag>
+                <span class="history-time">{{ formatTime(item.updated_at) }}</span>
+              </div>
+            </div>
+          </div>
+        </el-card>
+
         <!-- 库存状态 -->
         <el-card v-if="analysis && analysis.stock.length > 0" shadow="never" class="data-card">
           <template #header>
@@ -357,11 +397,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { useSSE } from '@/composables/useSSE'
 import { useAuthStore } from '@/stores/auth'
+import {
+  saveRequirementStateApi,
+  getRequirementStateApi,
+  getRequirementHistoryApi,
+  lockRequirementApi,
+} from '@/api/requirement'
+import type { RequirementHistoryItem } from '@/api/requirement'
 import type { StructuredAnalysisResult, MissingFieldItem } from '@/types/requirement'
 
 const authStore = useAuthStore()
@@ -372,18 +419,135 @@ const stage = ref<'idle' | 'streaming' | 'analyzed' | 'submitted'>('idle')
 const analysis = ref<StructuredAnalysisResult | null>(null)
 const markdownContent = ref('')
 const showMarkdown = ref(false)
+const sessionId = ref('')
+const isLocked = ref(false)
+const historyList = ref<RequirementHistoryItem[]>([])
+const historyLoading = ref(false)
+const saving = ref(false)
+
+// 生成 session ID
+function generateSessionId() {
+  return 'sess_' + Math.random().toString(36).substring(2, 18)
+}
 
 // 注册 structured_data 事件处理
-// 后端 yield {"type": "structured_data", "data": {...}}
-// chat.py 去掉 type 后 SSE data = {"data": {...}}
 onSSE('structured_data', (raw: Record<string, unknown>) => {
   analysis.value = (raw.data || raw) as StructuredAnalysisResult
   stage.value = 'analyzed'
-  showMarkdown.value = false  // 收起 Markdown，展示结构化卡片
+  showMarkdown.value = false
 })
 
 onUnmounted(() => {
   abort()
+})
+
+// ===== 状态持久化 =====
+
+// 防抖保存（字段填写时触发）
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+function debouncedSave() {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => saveState(), 1000)
+}
+
+// 监听用户填写字段，防抖保存
+watch(
+  () => analysis.value?.missing_fields?.map(f => f.answer),
+  () => {
+    if (stage.value === 'analyzed') debouncedSave()
+  },
+  { deep: true }
+)
+
+async function saveState() {
+  if (!sessionId.value || saving.value) return
+  saving.value = true
+  try {
+    // 收集已填写的字段
+    const filledFields: Record<string, string> = {}
+    if (analysis.value?.missing_fields) {
+      for (const f of analysis.value.missing_fields) {
+        if (f.answer) filledFields[f.field] = f.answer
+      }
+    }
+    await saveRequirementStateApi({
+      session_id: sessionId.value,
+      stage: stage.value,
+      query_text: queryText.value,
+      analysis: analysis.value as unknown as Record<string, unknown>,
+      markdown_content: markdownContent.value,
+      filled_fields: filledFields,
+      locked: isLocked.value,
+    })
+  } catch (e) {
+    console.error('保存需求分析状态失败:', e)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function loadState(sid: string) {
+  try {
+    const res = await getRequirementStateApi(sid)
+    if (res && res.stage !== 'idle') {
+      sessionId.value = sid
+      stage.value = res.stage as typeof stage.value
+      queryText.value = res.query_text || ''
+      analysis.value = res.analysis as unknown as StructuredAnalysisResult
+      markdownContent.value = res.markdown_content || ''
+      isLocked.value = res.locked || false
+      showMarkdown.value = !res.analysis
+      // 恢复用户已填写的字段
+      if (res.filled_fields && analysis.value?.missing_fields) {
+        for (const f of analysis.value.missing_fields) {
+          if (res.filled_fields[f.field]) {
+            f.answer = res.filled_fields[f.field]
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error('加载需求分析状态失败:', e)
+  }
+}
+
+async function loadHistory() {
+  historyLoading.value = true
+  try {
+    const res = await getRequirementHistoryApi(1, 50)
+    historyList.value = res?.items || []
+  } catch (e) {
+    console.error('加载历史列表失败:', e)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function loadHistoryItem(item: RequirementHistoryItem) {
+  if (item.session_id === sessionId.value) return
+  await loadState(item.session_id)
+}
+
+function newAnalysis() {
+  sessionId.value = generateSessionId()
+  stage.value = 'idle'
+  analysis.value = null
+  markdownContent.value = ''
+  showMarkdown.value = false
+  queryText.value = ''
+  isLocked.value = false
+}
+
+onMounted(async () => {
+  // 从 URL 或 localStorage 恢复 session
+  const savedSid = localStorage.getItem('requirement_session_id')
+  if (savedSid) {
+    await loadState(savedSid)
+  }
+  if (!sessionId.value) {
+    sessionId.value = generateSessionId()
+  }
+  await loadHistory()
 })
 
 // ===== 计算属性 =====
@@ -452,12 +616,19 @@ const renderedMarkdown = computed(() => {
 
 async function doAnalyze() {
   const text = queryText.value.trim()
-  if (!text || stage.value === 'streaming') return
+  if (!text || stage.value === 'streaming' || stage.value === 'analyzed' || stage.value === 'submitted') return
+  if (isLocked.value) {
+    ElMessage.warning('当前会话已完成，请新建分析')
+    return
+  }
 
   stage.value = 'streaming'
   analysis.value = null
   markdownContent.value = ''
   showMarkdown.value = true
+
+  // 保存 session ID 到 localStorage
+  localStorage.setItem('requirement_session_id', sessionId.value)
 
   try {
     await startStream(
@@ -474,11 +645,14 @@ async function doAnalyze() {
 
     markdownContent.value = content.value
 
-    // 如果没收到 structured_data 事件（降级），仍展示 Markdown
     if (!analysis.value) {
       showMarkdown.value = true
       stage.value = 'idle'
       ElMessage.warning('未获取到结构化分析数据，请查看下方报告')
+    } else {
+      // 分析完成，保存状态
+      await saveState()
+      await loadHistory()
     }
   } catch (err: any) {
     ElMessage.error(err.message || '分析失败')
@@ -499,10 +673,9 @@ function skipRecommended() {
   }
 }
 
-function submitAnalysis() {
+async function submitAnalysis() {
   if (!analysis.value) return
 
-  // 检查 required 字段是否都已填写或跳过
   const unansweredRequired = analysis.value.missing_fields.filter(
     f => f.level === 'required' && !f.answer
   )
@@ -512,15 +685,20 @@ function submitAnalysis() {
   }
 
   stage.value = 'submitted'
+  // 保存状态并锁定
+  await saveState()
+  try {
+    await lockRequirementApi(sessionId.value)
+    isLocked.value = true
+  } catch (e) {
+    console.error('锁定会话失败:', e)
+  }
+  await loadHistory()
   ElMessage.success('需求单已生成')
 }
 
 function resetAll() {
-  stage.value = 'idle'
-  analysis.value = null
-  markdownContent.value = ''
-  showMarkdown.value = false
-  queryText.value = ''
+  newAnalysis()
 }
 
 function handleFinalSubmit() {
@@ -541,6 +719,21 @@ function budgetStatusLabel(s: string): string {
 
 function formatMoney(n: number): string {
   return n.toLocaleString('zh-CN')
+}
+
+function formatTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const now = new Date()
+  const diffMs = now.getTime() - d.getTime()
+  const diffMin = Math.floor(diffMs / 60000)
+  if (diffMin < 1) return '刚刚'
+  if (diffMin < 60) return `${diffMin}分钟前`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour}小时前`
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 7) return `${diffDay}天前`
+  return d.toLocaleDateString('zh-CN')
 }
 </script>
 
@@ -860,5 +1053,70 @@ function formatMoney(n: number): string {
 
   .empty-title { font-size: 18px; font-weight: 600; color: #0F3B3E; }
   .empty-desc { font-size: 14px; color: #6b7280; }
+}
+
+// ===== 历史分析 =====
+.history-card {
+  :deep(.el-card__header) {
+    padding: 12px 16px;
+  }
+}
+
+.history-loading, .history-empty {
+  text-align: center;
+  padding: 16px 0;
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.history-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:hover {
+    border-color: #0F3B3E;
+    background: #f9fafb;
+  }
+
+  &.active {
+    border-color: #0F3B3E;
+    background: #E7EBEB;
+  }
+
+  .history-title {
+    font-size: 13px;
+    color: #374151;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .history-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+
+    .history-time {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+  }
+}
+
+.action-panel {
+  text-align: center;
+  padding: 4px 0;
 }
 </style>

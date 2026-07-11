@@ -11,7 +11,7 @@ VALID_INTENTS = {"requirement", "supplier", "three_way_match", "unknown"}
 
 
 async def intent_router_node(state: MainGraphState) -> dict:
-    """意图路由节点 — LLM + Prompt 模板识别用户意图"""
+    """意图路由节点 — 三级识别：前端直通 → 文件信号 → LLM + 关键词兜底"""
     user_input = ""
     messages = state.get("messages", [])
     if messages:
@@ -20,9 +20,30 @@ async def intent_router_node(state: MainGraphState) -> dict:
                 user_input = msg.content
                 break
 
+    business_ctx = state.get("business_context", {})
     logger.info(f"意图识别: user_input='{user_input[:80]}...'")
 
-    # 使用 LLM + Prompt 模板进行意图分类
+    # ── 第1级：前端显式指定（菜单直通） ──────────────────────
+    explicit_intent = business_ctx.get("intent", "")
+    if explicit_intent and explicit_intent in VALID_INTENTS and explicit_intent != "unknown":
+        logger.info(f"前端显式意图: {explicit_intent}，跳过 LLM 识别")
+        return {
+            "intent": explicit_intent,
+            "intent_confidence": 1.0,
+            "last_node": "intent_router",
+        }
+
+    # ── 第2级：文件信号（上传了三单相关文件） ─────────────────
+    file_intent, file_confidence = _detect_intent_from_files(business_ctx)
+    if file_intent:
+        logger.info(f"文件信号意图: {file_intent}, confidence={file_confidence}")
+        return {
+            "intent": file_intent,
+            "intent_confidence": file_confidence,
+            "last_node": "intent_router",
+        }
+
+    # ── 第3级：LLM 文本分析 + 关键词兜底 ─────────────────────
     try:
         from backend.ai.llm_client import get_llm_client
         llm = get_llm_client()
@@ -41,11 +62,32 @@ async def intent_router_node(state: MainGraphState) -> dict:
     }
 
 
+def _detect_intent_from_files(business_ctx: dict) -> tuple[str, float]:
+    """根据上传文件类型推断意图
+
+    三单匹配需要：采购订单(PO) + 入库单(Receipt) + 发票(Invoice)
+    命中 ≥2 个文件类型 → 高置信度 three_way_match
+    命中 1 个           → 低置信度 three_way_match（需结合文本）
+    """
+    has_po = business_ctx.get("has_po", False)
+    has_receipt = business_ctx.get("has_receipt", False)
+    has_invoice = business_ctx.get("has_invoice", False)
+
+    hit_count = sum([has_po, has_receipt, has_invoice])
+
+    if hit_count >= 2:
+        return "three_way_match", 0.9
+    if hit_count == 1:
+        return "three_way_match", 0.6
+
+    return "", 0.0
+
+
 def _fallback_intent_match(user_input: str) -> tuple[str, float]:
     """关键词兜底意图匹配（LLM 不可用时）"""
     text = user_input.lower()
 
-    if any(kw in text for kw in ["需求", "采购需求", "需要什么", "买什么", "采购什么"]):
+    if any(kw in text for kw in ["需求", "采购", "需要", "采购需求", "需要什么", "买什么", "采购什么"]):
         return "requirement", 0.7
 
     if any(kw in text for kw in ["供应商", "评估供应商", "供应商评分", "供应商排名"]):

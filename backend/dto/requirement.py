@@ -70,3 +70,46 @@ class StructuredAnalysisResult(BaseModel):
     budget: Dict[str, Any] = Field(default_factory=dict, description="预算状态")
     stock: List[Dict[str, Any]] = Field(default_factory=list, description="库存状态")
     summary: str = Field(description="分析摘要")
+
+
+# ── 需求分析状态持久化 DTO ──────────────────────────────────
+
+class RequirementSaveRequest(BaseModel):
+    """保存需求分析状态请求"""
+    session_id: str
+    stage: str = Field(description="当前阶段: idle/streaming/analyzed/submitted")
+    query_text: str = ""
+    analysis: Optional[Dict[str, Any]] = None
+    markdown_content: str = ""
+    filled_fields: Dict[str, str] = Field(default_factory=dict, description="用户已填写的字段")
+    locked: bool = False
+
+
+class RequirementStateResponse(BaseModel):
+    """需求分析状态响应"""
+    session_id: str
+    stage: str
+    query_text: str
+    analysis: Optional[Dict[str, Any]] = None
+    markdown_content: str = ""
+    filled_fields: Dict[str, str] = Field(default_factory=dict)
+    locked: bool = False
+
+
+class RequirementHistoryItem(BaseModel):
+    """需求分析历史列表项"""
+    session_id: str
+    title: str
+    query_text: str
+    stage: str
+    locked: bool
+    created_at: str
+    updated_at: str
+
+
+class RequirementHistoryResponse(BaseModel):
+    """需求分析历史列表响应"""
+    items: List[RequirementHistoryItem]
+    total: int
+    page: int
+    page_size: int

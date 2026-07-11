@@ -120,8 +120,14 @@ class LLMClient:
         ]
 
         try:
-            response = await self.chat(messages, temperature=0.1, max_tokens=100)
-            # 解析 LLM 返回的意图
+            response = await self.chat(messages, temperature=0.1, max_tokens=200)
+            # 优先解析 LLM 返回的 JSON
+            intent, confidence = self._parse_intent_json(response)
+            if intent:
+                return {"intent": intent, "confidence": confidence}
+
+            # JSON 解析失败，回退到字符串匹配
+            logger.warning(f"LLM 意图 JSON 解析失败，回退字符串匹配: '{response[:100]}'")
             response_lower = response.strip().lower()
 
             if "three_way_match" in response_lower or "三单" in response_lower or "threeway" in response_lower:
@@ -131,7 +137,6 @@ class LLMClient:
             elif "supplier" in response_lower or "供应商" in response_lower:
                 return {"intent": "supplier", "confidence": 0.9}
             else:
-                # 兜底：回退到关键词匹配
                 logger.warning(f"LLM 意图分类无法解析: '{response}'，回退关键词匹配")
                 return self._fallback_intent(user_input)
 
@@ -139,11 +144,38 @@ class LLMClient:
             logger.error(f"LLM 意图分类失败: {e}，回退关键词匹配")
             return self._fallback_intent(user_input)
 
+    @staticmethod
+    def _parse_intent_json(response: str) -> tuple[str, float]:
+        """解析 LLM 返回的 JSON 意图结果
+
+        期望格式: {"intent": "requirement", "confidence": 0.95, "reason": "..."}
+        Returns: (intent, confidence) 或 ("", 0.0) 解析失败
+        """
+        import json
+        text = response.strip()
+        # 去除 markdown 代码块
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+
+        try:
+            data = json.loads(text)
+            intent = data.get("intent", "")
+            confidence = float(data.get("confidence", 0.8))
+            # 校验 intent 值
+            valid_intents = {"requirement", "supplier", "three_way_match", "unknown"}
+            if intent in valid_intents:
+                return intent, confidence
+        except (json.JSONDecodeError, ValueError, TypeError):
+            pass
+        return "", 0.0
+
     def _fallback_intent(self, user_input: str) -> Dict[str, Any]:
         """关键词兜底意图匹配"""
         text = user_input.lower()
 
-        if any(kw in text for kw in ["需求", "采购需求", "需要什么", "买什么", "采购什么"]):
+        if any(kw in text for kw in ["需求", "采购", "需要", "采购需求", "需要什么", "买什么", "采购什么"]):
             return {"intent": "requirement", "confidence": 0.7}
         if any(kw in text for kw in ["供应商", "评估供应商", "供应商评分", "供应商排名"]):
             return {"intent": "supplier", "confidence": 0.7}

@@ -13,6 +13,16 @@ class ResultFormatNode(BaseNode):
 
     name = "result_format"
 
+    @staticmethod
+    def _safe_float(value, default: float = 0.0) -> float:
+        """安全取浮点值，None / 非数值类型均返回 default"""
+        if value is None:
+            return default
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
     async def process(self, state: Dict[str, Any]) -> Dict[str, Any]:
         analysis = state.get("requirement_analysis", {})
         questions = state.get("clarification_questions", [])
@@ -80,11 +90,11 @@ class ResultFormatNode(BaseNode):
         if budget_assessment:
             lines.append("")
             lines.append("## 预算评估")
-            lines.append(f"- 预估总金额: ¥{budget_assessment.get('estimated_total', 0):,.2f}")
-            lines.append(f"- 可用预算: ¥{budget_assessment.get('budget_available', 0):,.2f}")
+            lines.append(f"- 预估总金额: ¥{self._safe_float(budget_assessment.get('estimated_total')):,.2f}")
+            lines.append(f"- 可用预算: ¥{self._safe_float(budget_assessment.get('budget_available')):,.2f}")
             lines.append(f"- 预算是否充足: {'是' if budget_assessment.get('is_sufficient') else '否'}")
             if not budget_assessment.get("is_sufficient"):
-                lines.append(f"- 缺口金额: ¥{budget_assessment.get('gap', 0):,.2f}")
+                lines.append(f"- 缺口金额: ¥{self._safe_float(budget_assessment.get('gap')):,.2f}")
             if budget_assessment.get("suggestion"):
                 lines.append(f"- {budget_assessment['suggestion']}")
 
@@ -193,9 +203,10 @@ class ResultFormatNode(BaseNode):
     @staticmethod
     def _build_budget(budget_assessment: Dict[str, Any], budget_info: Dict[str, Any]) -> Dict[str, Any]:
         """构建前端预算数据结构"""
-        budget_available = budget_assessment.get("budget_available", 0)
-        budget_total = budget_info.get("total", 0) or budget_info.get("budget_total", 0)
-        budget_used = budget_info.get("used", 0) or budget_info.get("budget_used", 0)
+        _safe = ResultFormatNode._safe_float
+        budget_available = _safe(budget_assessment.get("budget_available"))
+        budget_total = _safe(budget_info.get("total") or budget_info.get("budget_total"))
+        budget_used = _safe(budget_info.get("used") or budget_info.get("budget_used"))
 
         # 如果 budget_info 有总量但 assessment 没有可用额，计算之
         if budget_total and not budget_available:
@@ -224,10 +235,11 @@ class ResultFormatNode(BaseNode):
     @staticmethod
     def _build_stock(stock_info: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """构建前端库存数据结构"""
+        _safe = ResultFormatNode._safe_float
         result = []
         for item in stock_info[:5]:  # 最多展示 5 条
-            current = item.get("current_quantity", item.get("current_stock", 0))
-            safety = item.get("safety_stock", item.get("min_stock", 0))
+            current = _safe(item.get("current_quantity") or item.get("current_stock"))
+            safety = _safe(item.get("safety_stock") or item.get("min_stock"))
 
             if safety > 0:
                 ratio = current / safety

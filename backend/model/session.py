@@ -9,7 +9,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import String, Integer, DateTime, Text, Boolean, ForeignKey
+from sqlalchemy import String, Integer, DateTime, Text, Boolean, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base, TimestampMixin
@@ -44,6 +44,9 @@ class ChatSession(Base, TimestampMixin):
     )
     is_deleted: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, comment="软删除"
+    )
+    requirement_state: Mapped[Optional[dict]] = mapped_column(
+        JSON, nullable=True, comment="需求分析状态快照"
     )
 
     def __repr__(self) -> str:
