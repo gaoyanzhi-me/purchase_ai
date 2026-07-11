@@ -1,5 +1,160 @@
 <template>
   <div class="requirement-view">
+
+    <!-- ===== 最终报告模式：占据整个右侧面板 ===== -->
+    <template v-if="isFinal">
+      <div class="final-report">
+        <div class="final-report-header">
+          <div class="final-report-title">
+            <span class="report-icon">📋</span>
+            <span>采购需求报告</span>
+          </div>
+          <div class="final-report-actions">
+            <el-tag type="success" size="large">✅ 已确认提交</el-tag>
+            <el-tag :type="confidenceTagType" size="large">置信度 {{ confidence }}%</el-tag>
+            <el-button type="primary" @click="newAnalysis" size="large">
+              ➕ 新建分析
+            </el-button>
+          </div>
+        </div>
+
+        <div class="final-report-body">
+          <!-- 基本信息 -->
+          <div class="report-section">
+            <h3 class="section-title">基本信息</h3>
+            <div class="report-grid">
+              <div class="report-field">
+                <span class="field-label">需求类别</span>
+                <span class="field-value">{{ analysis?.category }}</span>
+              </div>
+              <div class="report-field">
+                <span class="field-label">需求描述</span>
+                <span class="field-value">{{ queryText }}</span>
+              </div>
+              <div class="report-field">
+                <span class="field-label">需求完整度</span>
+                <span class="field-value">
+                  <el-progress
+                    :percentage="analysis?.completeness_score || 0"
+                    :color="scoreColor(analysis?.completeness_score || 0)"
+                    :stroke-width="10"
+                    style="width: 200px;"
+                  />
+                </span>
+              </div>
+              <div class="report-field">
+                <span class="field-label">分析摘要</span>
+                <span class="field-value">{{ analysis?.summary }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 已识别信息 -->
+          <div v-if="analysis?.identified_fields?.length" class="report-section">
+            <h3 class="section-title">✅ 已识别的信息</h3>
+            <div class="field-tags">
+              <el-tag v-for="f in analysis.identified_fields" :key="f" type="success" effect="plain">{{ f }}</el-tag>
+            </div>
+          </div>
+
+          <!-- 库存状态 -->
+          <div v-if="analysis?.stock?.length" class="report-section">
+            <h3 class="section-title">📦 库存状态</h3>
+            <div class="report-grid">
+              <div v-for="item in analysis.stock" :key="item.item_name" class="report-stock-card">
+                <div class="stock-header">
+                  <span class="stock-name">{{ item.item_name }}</span>
+                  <el-tag
+                    :type="item.status === 'critical' ? 'danger' : item.status === 'low' ? 'warning' : 'success'"
+                    size="small" effect="plain"
+                  >
+                    {{ item.status === 'critical' ? '紧缺' : item.status === 'low' ? '偏低' : '充足' }}
+                  </el-tag>
+                </div>
+                <el-progress
+                  :percentage="Math.min(item.safety_stock > 0 ? (item.current_stock / item.safety_stock) * 100 : 100, 100)"
+                  :color="item.status === 'critical' ? '#ef4444' : item.status === 'low' ? '#f59e0b' : '#10b981'"
+                  :stroke-width="8"
+                />
+                <div class="stock-numbers">
+                  <span>库存 {{ item.current_stock }}</span>
+                  <span>安全库存 {{ item.safety_stock }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 预算状态 -->
+          <div v-if="analysis?.budget?.budget_total > 0" class="report-section">
+            <h3 class="section-title">💰 预算状态</h3>
+            <div class="report-budget-card">
+              <div class="budget-top">
+                <span>{{ analysis.budget.department }}</span>
+                <el-tag
+                  :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+                  size="small"
+                >
+                  {{ budgetStatusLabel(analysis.budget.status) }}
+                </el-tag>
+              </div>
+              <el-progress
+                :percentage="Math.min(analysis.budget.usage_rate, 100)"
+                :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+                :stroke-width="12"
+              />
+              <div class="budget-numbers">
+                <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
+                <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 补充信息明细 -->
+          <div v-if="allFieldsWithAnswers.length > 0" class="report-section">
+            <h3 class="section-title">📝 补充信息明细</h3>
+            <div class="report-detail-table">
+              <div v-for="item in allFieldsWithAnswers" :key="item.field" class="detail-row">
+                <span class="detail-label">
+                  <el-tag v-if="item.level === 'required'" type="danger" size="small" effect="plain">必须</el-tag>
+                  <el-tag v-else-if="item.level === 'recommended'" type="warning" size="small" effect="plain">建议</el-tag>
+                  <el-tag v-else size="small" effect="plain">可选</el-tag>
+                  {{ getFieldLabel(item.field) }}
+                </span>
+                <span :class="['detail-value', !item.answer ? 'skipped' : '']">
+                  {{ item.answer || '未提供' }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 异常提醒 -->
+          <div v-if="analysis?.anomalies?.length" class="report-section">
+            <h3 class="section-title">🔍 异常提醒</h3>
+            <div v-for="(a, idx) in analysis.anomalies" :key="idx" :class="['anomaly-card', a.severity]">
+              <el-tag :type="a.severity === 'error' ? 'danger' : 'warning'" size="small">
+                {{ a.severity === 'error' ? '错误' : '警告' }}
+              </el-tag>
+              <div class="anomaly-body">
+                <p class="anomaly-type">{{ a.type }}</p>
+                <p class="anomaly-desc">{{ a.description }}</p>
+                <p class="anomaly-suggest">建议：{{ a.suggestion }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 置信度提示 -->
+          <div class="report-tip">
+            <el-icon><InfoFilled /></el-icon>
+            <span v-if="confidence >= 80">信息较完整，已提交询价流程。</span>
+            <span v-else-if="confidence >= 50">部分信息缺失，审批环节可能要求补充。</span>
+            <span v-else>关键信息不足，建议补充后重新提交。</span>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ===== 分析流程模式 ===== -->
+    <template v-else>
     <!-- 输入区（可折叠） -->
     <el-card shadow="never" class="collapsible-card">
       <template #header>
@@ -260,75 +415,6 @@
       </div><!-- /collapse-body -->
     </el-card>
 
-    <!-- 最终需求单（可折叠） -->
-    <el-card v-if="stage === 'submitted'" shadow="never" class="collapsible-card">
-      <template #header>
-        <div class="collapse-header" @click="collapsed.result = !collapsed.result">
-          <span class="card-title">📋 {{ isFinal ? '采购需求报告' : '采购需求单' }}</span>
-          <div class="collapse-header-right">
-            <el-tag v-if="isFinal" type="success" size="large">已完成</el-tag>
-            <el-tag :type="confidenceTagType" size="large">
-              置信度 {{ confidence }}%
-            </el-tag>
-            <el-icon class="collapse-arrow" :class="{ collapsed: collapsed.result }"><ArrowDown /></el-icon>
-          </div>
-        </div>
-      </template>
-      <div v-show="!collapsed.result" class="collapse-body">
-      <div :class="['requirement-sheet', { finalized: isFinal }]">
-        <div class="sheet-row">
-          <span class="sheet-label">需求类别</span>
-          <span class="sheet-value">{{ analysis?.category }}</span>
-        </div>
-        <div class="sheet-row">
-          <span class="sheet-label">需求描述</span>
-          <span class="sheet-value">{{ queryText }}</span>
-        </div>
-        <div v-for="item in allFieldsWithAnswers" :key="item.field" class="sheet-row">
-          <span class="sheet-label">{{ getFieldLabel(item.field) }}</span>
-          <span :class="['sheet-value', !item.answer ? 'skipped' : '']">
-            {{ item.answer || '未提供' }}
-          </span>
-        </div>
-        <div v-if="analysis && analysis.anomalies.length > 0" class="sheet-row anomaly">
-          <span class="sheet-label">异常提醒</span>
-          <span class="sheet-value">
-            <span v-for="(a, idx) in analysis.anomalies" :key="idx" class="anomaly-tag">
-              <el-tag :type="a.severity === 'error' ? 'danger' : 'warning'" size="small">
-                {{ a.description }}
-              </el-tag>
-            </span>
-          </span>
-        </div>
-      </div>
-      <div class="sheet-tip">
-        <el-icon><InfoFilled /></el-icon>
-        <span v-if="confidence >= 80">信息较完整，可以提交询价。</span>
-        <span v-else-if="confidence >= 50">部分信息缺失，提交后审批环节可能要求补充。</span>
-        <span v-else>关键信息不足，建议补充后再提交。</span>
-      </div>
-      <div v-if="!isFinal" class="action-bar">
-        <el-button @click="resetAll" size="large">重新分析</el-button>
-        <el-button type="primary" size="large" @click="handleFinalSubmit">
-          确认提交
-        </el-button>
-      </div>
-      <div v-else class="final-status">
-        <el-tag type="success" size="large">✅ 已确认提交</el-tag>
-      </div>
-      </div><!-- /collapse-body -->
-    </el-card>
-
-    <!-- 锁定状态提示 -->
-    <el-card v-if="isLocked && stage === 'submitted'" shadow="never" class="locked-card">
-      <div class="locked-content">
-        <el-button type="success" @click="newAnalysis" size="large">
-          ➕ 新建分析
-        </el-button>
-        <el-tag type="info" size="small">当前会话已锁定，不可重复分析</el-tag>
-      </div>
-    </el-card>
-
     <!-- 空状态 -->
     <div v-if="stage === 'idle' && !markdownContent" class="empty-state">
       <div class="empty-icon">
@@ -343,6 +429,150 @@
       <div class="empty-title">开始需求分析</div>
       <div class="empty-desc">输入采购需求，AI 将分析需求完整性、检查库存和预算</div>
     </div>
+    </template><!-- /v-else 分析流程模式 -->
+
+    <!-- 提交确认弹窗：完整报告预览 -->
+    <el-dialog
+      v-model="showSubmitDialog"
+      title="📋 采购需求报告确认"
+      width="780px"
+      :close-on-click-modal="false"
+      destroy-on-close
+      top="4vh"
+    >
+      <div class="dialog-report">
+        <!-- 基本信息 -->
+        <div class="dialog-section">
+          <div class="dialog-section-title">基本信息</div>
+          <div class="dialog-info-grid">
+            <div class="dialog-info-item">
+              <span class="dialog-label">需求类别</span>
+              <span class="dialog-value">{{ analysis?.category }}</span>
+            </div>
+            <div class="dialog-info-item">
+              <span class="dialog-label">需求描述</span>
+              <span class="dialog-value">{{ queryText }}</span>
+            </div>
+            <div class="dialog-info-item">
+              <span class="dialog-label">需求完整度</span>
+              <span class="dialog-value">
+                <el-progress
+                  :percentage="analysis?.completeness_score || 0"
+                  :color="scoreColor(analysis?.completeness_score || 0)"
+                  :stroke-width="10"
+                  style="width: 180px;"
+                />
+              </span>
+            </div>
+            <div class="dialog-info-item">
+              <span class="dialog-label">分析摘要</span>
+              <span class="dialog-value">{{ analysis?.summary }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 库存状态 -->
+        <div v-if="analysis?.stock?.length" class="dialog-section">
+          <div class="dialog-section-title">📦 库存状态</div>
+          <div class="dialog-stock-grid">
+            <div v-for="item in analysis.stock" :key="item.item_name" class="dialog-stock-item">
+              <div class="stock-top">
+                <span class="stock-name">{{ item.item_name }}</span>
+                <el-tag
+                  :type="item.status === 'critical' ? 'danger' : item.status === 'low' ? 'warning' : 'success'"
+                  size="small" effect="plain"
+                >{{ item.status === 'critical' ? '紧缺' : item.status === 'low' ? '偏低' : '充足' }}</el-tag>
+              </div>
+              <el-progress
+                :percentage="Math.min(item.safety_stock > 0 ? (item.current_stock / item.safety_stock) * 100 : 100, 100)"
+                :color="item.status === 'critical' ? '#ef4444' : item.status === 'low' ? '#f59e0b' : '#10b981'"
+                :stroke-width="6"
+              />
+              <div class="stock-bottom">
+                <span>库存 {{ item.current_stock }}</span>
+                <span>安全库存 {{ item.safety_stock }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 预算状态 -->
+        <div v-if="analysis?.budget?.budget_total > 0" class="dialog-section">
+          <div class="dialog-section-title">💰 预算状态</div>
+          <div class="dialog-budget">
+            <div class="budget-top-row">
+              <span>{{ analysis.budget.department }}</span>
+              <el-tag
+                :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+                size="small"
+              >{{ budgetStatusLabel(analysis.budget.status) }}</el-tag>
+            </div>
+            <el-progress
+              :percentage="Math.min(analysis.budget.usage_rate, 100)"
+              :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+              :stroke-width="10"
+            />
+            <div class="budget-num-row">
+              <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
+              <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 补充信息 -->
+        <div v-if="allFieldsWithAnswers.length > 0" class="dialog-section">
+          <div class="dialog-section-title">📝 补充信息</div>
+          <div class="dialog-fields-table">
+            <div v-for="item in allFieldsWithAnswers" :key="item.field" class="dialog-field-row">
+              <span class="dialog-field-label">
+                <el-tag v-if="item.level === 'required'" type="danger" size="small" effect="plain">必须</el-tag>
+                <el-tag v-else-if="item.level === 'recommended'" type="warning" size="small" effect="plain">建议</el-tag>
+                <el-tag v-else size="small" effect="plain">可选</el-tag>
+                {{ getFieldLabel(item.field) }}
+              </span>
+              <span :class="['dialog-field-value', !item.answer ? 'skipped' : '']">
+                {{ item.answer || '未提供' }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 异常提醒 -->
+        <div v-if="analysis?.anomalies?.length" class="dialog-section">
+          <div class="dialog-section-title">🔍 异常提醒</div>
+          <div v-for="(a, idx) in analysis.anomalies" :key="idx" :class="['dialog-anomaly', a.severity]">
+            <el-tag :type="a.severity === 'error' ? 'danger' : 'warning'" size="small">
+              {{ a.severity === 'error' ? '错误' : '警告' }}
+            </el-tag>
+            <div class="anomaly-body">
+              <p class="anomaly-type">{{ a.type }}</p>
+              <p class="anomaly-desc">{{ a.description }}</p>
+              <p class="anomaly-suggest">建议：{{ a.suggestion }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 置信度提示 -->
+        <div class="dialog-tip">
+          <el-icon><InfoFilled /></el-icon>
+          <span v-if="confidence >= 80">信息较完整，可以提交询价。</span>
+          <span v-else-if="confidence >= 50">部分信息缺失，提交后审批环节可能要求补充。</span>
+          <span v-else>关键信息不足，建议补充后再提交。</span>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="dialog-footer">
+          <el-tag :type="confidenceTagType" size="large" style="margin-right: auto;">
+            置信度 {{ confidence }}%
+          </el-tag>
+          <el-button size="large" @click="showSubmitDialog = false">取消</el-button>
+          <el-button type="primary" size="large" :loading="submitting" @click="confirmSubmit">
+            确认提交
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -358,6 +588,8 @@ import {
   getRequirementStateApi,
   lockRequirementApi,
 } from '@/api/requirement'
+import { createSessionApi } from '@/api/session'
+import { saveMessageApi, getMessagesApi } from '@/api/message'
 import type { StructuredAnalysisResult, MissingFieldItem } from '@/types/requirement'
 
 const authStore = useAuthStore()
@@ -372,6 +604,8 @@ const showMarkdown = ref(false)
 const sessionId = ref('')
 const isLocked = ref(false)
 const saving = ref(false)
+const showSubmitDialog = ref(false)
+const submitting = ref(false)
 
 // 各区块折叠状态
 const collapsed = ref({
@@ -455,6 +689,7 @@ async function saveState() {
 async function loadState(sid: string) {
   try {
     const res = await getRequirementStateApi(sid)
+    console.log('[loadState] requirement_state for', sid, ':', res)
     if (res && res.stage !== 'idle') {
       sessionId.value = sid
       queryText.value = res.query_text || ''
@@ -472,9 +707,80 @@ async function loadState(sid: string) {
           }
         }
       }
+      return // 成功加载，直接返回
     }
   } catch (e) {
     console.error('加载需求分析状态失败:', e)
+  }
+
+  // requirement_state 为空或加载失败，尝试从 ChatMessage 恢复
+  await loadStateFromMessages(sid)
+}
+
+async function loadStateFromMessages(sid: string) {
+  try {
+    const res = await getMessagesApi(sid, 1, 200)
+    console.log('[loadStateFromMessages] messages for', sid, ':', res)
+    if (!res || !res.items || res.items.length === 0) {
+      console.warn('[loadStateFromMessages] 无消息数据, sid:', sid)
+      // 无消息也无状态，至少设置 sessionId 让页面不为空
+      sessionId.value = sid
+      stage.value = 'idle'
+      return
+    }
+
+    sessionId.value = sid
+
+    // 找用户消息作为需求描述
+    const userMsg = res.items.find(m => m.role === 'user')
+    if (userMsg) {
+      queryText.value = userMsg.content
+    }
+
+    // 找 AI 回复中的结构化结果
+    const assistantMsgs = res.items.filter(m => m.role === 'assistant')
+    for (const msg of assistantMsgs) {
+      if (msg.result_data) {
+        const rd = msg.result_data as Record<string, unknown>
+        // 最终报告
+        if (rd.type === 'requirement_report') {
+          analysis.value = rd.analysis as StructuredAnalysisResult
+          isLocked.value = true
+          stage.value = 'submitted'
+          markdownContent.value = msg.content || ''
+          showMarkdown.value = false
+          // 恢复 filled_fields
+          if (rd.filled_fields && analysis.value?.missing_fields) {
+            const filled = rd.filled_fields as Array<{ field: string; answer: string }>
+            for (const f of analysis.value.missing_fields) {
+              const match = filled.find(ff => ff.field === f.field)
+              if (match?.answer) f.answer = match.answer
+            }
+          }
+          return
+        }
+        // 普通分析结果（非最终报告）
+        if (rd.completeness_score !== undefined || rd.category) {
+          analysis.value = rd as unknown as StructuredAnalysisResult
+          stage.value = 'analyzed'
+          markdownContent.value = msg.content || ''
+          showMarkdown.value = false
+          return
+        }
+      }
+    }
+
+    // 没有结构化数据，只恢复 markdown 内容
+    if (assistantMsgs.length > 0) {
+      markdownContent.value = assistantMsgs[assistantMsgs.length - 1].content || ''
+      showMarkdown.value = true
+      stage.value = 'idle'
+    }
+  } catch (e) {
+    console.error('[loadStateFromMessages] 失败:', e)
+    // 加载失败也设置 sessionId，避免重复尝试
+    sessionId.value = sid
+    stage.value = 'idle'
   }
 }
 
@@ -487,6 +793,9 @@ function newAnalysis() {
   queryText.value = ''
   isLocked.value = false
   reqStore.setCurrentSessionId('')
+  localStorage.removeItem('requirement_session_id')
+  // 重置折叠状态
+  collapsed.value = { input: false, markdown: true, analysis: false, result: false }
 }
 
 onMounted(async () => {
@@ -621,14 +930,39 @@ async function doAnalyze() {
   markdownContent.value = ''
   showMarkdown.value = true
 
+  // 通过 session API 创建会话，打上 requirement 分类标签
+  try {
+    const sessionRes = await createSessionApi({
+      title: text.substring(0, 50),
+      category: 'requirement',
+    })
+    sessionId.value = sessionRes.session_id
+  } catch (e) {
+    console.error('创建会话失败:', e)
+    ElMessage.error('创建会话失败')
+    stage.value = 'idle'
+    return
+  }
+
   // 保存 session ID 到 localStorage
   localStorage.setItem('requirement_session_id', sessionId.value)
   reqStore.setCurrentSessionId(sessionId.value)
 
+  // 保存用户消息到 ChatMessage 表
+  try {
+    await saveMessageApi({
+      session_id: sessionId.value,
+      role: 'user',
+      content: text,
+    })
+  } catch (e) {
+    console.error('保存用户消息失败:', e)
+  }
+
   try {
     await startStream(
       '/api/v1/chat/stream',
-      { message: text, intent: 'requirement' },
+      { message: text, session_id: sessionId.value, intent: 'requirement' },
       authStore.accessToken
     )
 
@@ -645,7 +979,18 @@ async function doAnalyze() {
       stage.value = 'idle'
       ElMessage.warning('未获取到结构化分析数据，请查看下方报告')
     } else {
-      // 分析完成，保存状态并刷新历史
+      // 分析完成，保存 AI 回复到 ChatMessage 表
+      try {
+        await saveMessageApi({
+          session_id: sessionId.value,
+          role: 'assistant',
+          content: content.value,
+          result_data: analysis.value as unknown as Record<string, unknown>,
+        })
+      } catch (e) {
+        console.error('保存AI消息失败:', e)
+      }
+      // 保存状态并刷新历史
       await saveState()
       await reqStore.loadHistory()
     }
@@ -679,17 +1024,24 @@ async function submitAnalysis() {
     return
   }
 
-  // 进入预览阶段（显示需求单 + 操作按钮，尚未锁定）
-  stage.value = 'submitted'
-  await saveState()
-  ElMessage.success('需求单已生成，请确认信息后提交')
+  // 打开确认弹窗，展示完整报告
+  showSubmitDialog.value = true
 }
 
-function resetAll() {
-  newAnalysis()
+async function confirmSubmit() {
+  submitting.value = true
+  try {
+    await handleFinalSubmit()
+    showSubmitDialog.value = false
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function handleFinalSubmit() {
+  // 设置为 submitted 阶段
+  stage.value = 'submitted'
+
   // 锁定会话，保存最终状态
   await saveState()
   try {
@@ -698,9 +1050,34 @@ async function handleFinalSubmit() {
   } catch (e) {
     console.error('锁定会话失败:', e)
   }
+
+  // 将最终报告作为 AI 回复的 result_data 保存到 ChatMessage 表
+  try {
+    const finalReport = {
+      type: 'requirement_report',
+      query_text: queryText.value,
+      analysis: analysis.value,
+      filled_fields: allFieldsWithAnswers.value.map(f => ({
+        field: f.field,
+        label: getFieldLabel(f.field),
+        answer: f.answer,
+        level: f.level,
+      })),
+      confidence: confidence.value,
+      submitted_at: new Date().toISOString(),
+    }
+    await saveMessageApi({
+      session_id: sessionId.value,
+      role: 'assistant',
+      content: `📋 采购需求报告\n\n需求类别: ${analysis.value?.category}\n需求描述: ${queryText.value}\n置信度: ${confidence.value}%`,
+      result_data: finalReport,
+    })
+  } catch (e) {
+    console.error('保存最终报告失败:', e)
+  }
+
   await reqStore.loadHistory()
-  ElMessage.success('需求单已确认提交')
-  // TODO: 对接后续询价/审批流程
+  ElMessage.success('需求单已确认提交，此轮对话完成')
 }
 
 function scoreColor(score: number): string {
@@ -731,6 +1108,8 @@ function formatMoney(n: number): string {
 
 // ===== 可折叠卡片 =====
 .collapsible-card {
+  flex-shrink: 0;
+
   :deep(.el-card__header) {
     padding: 0;
   }
@@ -1034,6 +1413,367 @@ function formatMoney(n: number): string {
     gap: 16px;
     padding: 8px 0;
   }
+}
+
+// ===== 提交确认弹窗 =====
+.dialog-report {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.dialog-section {
+  margin-bottom: 20px;
+
+  .dialog-section-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #0F3B3E;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #f3f4f6;
+  }
+}
+
+.dialog-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+
+  .dialog-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    .dialog-label {
+      font-size: 12px;
+      color: #6b7280;
+    }
+
+    .dialog-value {
+      font-size: 13px;
+      color: #111827;
+      line-height: 1.5;
+    }
+
+    &:first-child { grid-column: 1 / -1; }
+    &:nth-child(2) { grid-column: 1 / -1; }
+    &:nth-child(4) { grid-column: 1 / -1; }
+  }
+}
+
+.dialog-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+
+  .dialog-stock-item {
+    padding: 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+
+    .stock-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+
+      .stock-name {
+        font-size: 13px;
+        font-weight: 500;
+        color: #374151;
+      }
+    }
+
+    .stock-bottom {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      font-size: 11px;
+      color: #6b7280;
+    }
+  }
+}
+
+.dialog-budget {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+
+  .budget-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #374151;
+  }
+
+  .budget-num-row {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #6b7280;
+  }
+}
+
+.dialog-fields-table {
+  .dialog-field-row {
+    display: flex;
+    padding: 8px 0;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 13px;
+
+    &:last-child { border-bottom: none; }
+
+    .dialog-field-label {
+      width: 180px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      color: #374151;
+    }
+
+    .dialog-field-value {
+      flex: 1;
+      color: #111827;
+
+      &.skipped { color: #9ca3af; font-style: italic; }
+    }
+  }
+}
+
+.dialog-anomaly {
+  padding: 10px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  border: 1px solid #e5e7eb;
+
+  &.error { border-color: #fecaca; background: #fef2f2; }
+  &.warning { border-color: #fde68a; background: #fffbeb; }
+
+  .anomaly-body { margin-top: 6px; }
+  .anomaly-type { margin: 0; font-size: 13px; font-weight: 600; color: #374151; }
+  .anomaly-desc { margin: 3px 0 0; font-size: 12px; color: #374151; }
+  .anomaly-suggest { margin: 3px 0 0; font-size: 11px; color: #6b7280; }
+}
+
+.dialog-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f0f9ff;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0369a1;
+}
+
+.dialog-footer {
+  display: flex;
+  align-items: center;
+}
+
+// ===== 最终报告全屏模式 =====
+.final-report {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.final-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+
+  .final-report-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0F3B3E;
+
+    .report-icon {
+      font-size: 24px;
+    }
+  }
+
+  .final-report-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.final-report-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.report-section {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 20px;
+
+  .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #0F3B3E;
+    margin: 0 0 16px;
+  }
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.report-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .field-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #6b7280;
+  }
+
+  .field-value {
+    font-size: 14px;
+    color: #111827;
+    line-height: 1.6;
+  }
+}
+
+.field-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.report-stock-card {
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+
+  .stock-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+
+    .stock-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: #374151;
+    }
+  }
+
+  .stock-numbers {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #6b7280;
+  }
+}
+
+.report-budget-card {
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+
+  .budget-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #374151;
+  }
+
+  .budget-numbers {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 13px;
+    color: #6b7280;
+  }
+}
+
+.report-detail-table {
+  .detail-row {
+    display: flex;
+    padding: 10px 0;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 14px;
+
+    &:last-child { border-bottom: none; }
+
+    .detail-label {
+      width: 200px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: #374151;
+    }
+
+    .detail-value {
+      flex: 1;
+      color: #111827;
+
+      &.skipped {
+        color: #9ca3af;
+        font-style: italic;
+      }
+    }
+  }
+}
+
+.anomaly-card {
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  border: 1px solid #e5e7eb;
+
+  &.error { border-color: #fecaca; background: #fef2f2; }
+  &.warning { border-color: #fde68a; background: #fffbeb; }
+
+  .anomaly-body { margin-top: 8px; }
+  .anomaly-type { margin: 0; font-size: 14px; font-weight: 600; color: #374151; }
+  .anomaly-desc { margin: 4px 0 0; font-size: 13px; color: #374151; }
+  .anomaly-suggest { margin: 4px 0 0; font-size: 12px; color: #6b7280; }
+}
+
+.report-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  background: #f0f9ff;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0369a1;
 }
 
 // ===== 空状态 =====

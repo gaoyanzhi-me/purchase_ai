@@ -130,7 +130,7 @@ import SessionList from '@/components/chat/SessionList.vue'
 import RequirementHistoryPanel from '@/components/requirement/RequirementHistoryPanel.vue'
 import { useRequirementStore } from '@/stores/requirement'
 import { listSessionsApi, deleteSessionApi } from '@/api/session'
-import type { RequirementHistoryItem } from '@/api/requirement'
+import type { HistoryPanelItem } from '@/stores/requirement'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
@@ -300,7 +300,7 @@ function handleNewRequirement() {
   // RequirementView watches currentSessionId and resets on empty
 }
 
-function handleSelectRequirement(item: RequirementHistoryItem) {
+function handleSelectRequirement(item: HistoryPanelItem) {
   reqStore.setCurrentSessionId(item.session_id)
 }
 

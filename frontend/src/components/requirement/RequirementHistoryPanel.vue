@@ -23,7 +23,7 @@
         @click="$emit('select-item', item)"
       >
         <div class="item-info">
-          <div class="item-title">{{ item.query_text || item.title || '需求分析' }}</div>
+          <div class="item-title">{{ item.title || '需求分析' }}</div>
         </div>
         <div class="item-meta">
           <el-tag
@@ -43,17 +43,17 @@
 
 <script setup lang="ts">
 import { Plus, Refresh } from '@element-plus/icons-vue'
-import type { RequirementHistoryItem } from '@/api/requirement'
+import type { HistoryPanelItem } from '@/stores/requirement'
 
 defineProps<{
-  items: RequirementHistoryItem[]
+  items: HistoryPanelItem[]
   currentSessionId: string
   loading?: boolean
 }>()
 
 defineEmits<{
   'new-analysis': []
-  'select-item': [item: RequirementHistoryItem]
+  'select-item': [item: HistoryPanelItem]
   'refresh': []
 }>()
 
