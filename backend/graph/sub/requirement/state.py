@@ -14,3 +14,4 @@ class RequirementGraphState(SubGraphBaseState):
     requirement_analysis: Dict[str, Any]
     clarification_questions: List[Dict[str, Any]]
     formatted_output: str
+    structured_data: Dict[str, Any]  # 结构化分析结果，供前端消费

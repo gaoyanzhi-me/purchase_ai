@@ -126,7 +126,7 @@ MINIO_ROOT_PASSWORD=change-me-minio-password
 
 # ── ⚠️ AI API 密钥（必须配置）──
 DEEPSEEK_API_KEY=sk-your-deepseek-api-key
-QWEN_VL_API_KEY=sk-your-qwen-vl-api-key
+VLM_API_KEY=sk-your-vision-api-key
 
 # ── 数据库配置 ──
 MYSQL_DATABASE=purchase_db

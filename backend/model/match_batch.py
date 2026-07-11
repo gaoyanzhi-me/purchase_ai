@@ -96,8 +96,8 @@ class MatchDocument(Base, TimestampMixin):
     file_name: Mapped[Optional[str]] = mapped_column(String(255))
     file_path: Mapped[Optional[str]] = mapped_column(String(500))
 
-    # Qwen-VL 提取的结构化字段（JSON）
-    extracted_fields: Mapped[Optional[dict]] = mapped_column(JSON, comment="Qwen-VL 提取的原始字段")
+    # 视觉模型提取的结构化字段（JSON）
+    extracted_fields: Mapped[Optional[dict]] = mapped_column(JSON, comment="视觉模型提取的原始字段")
     extraction_confidence: Mapped[Optional[float]] = mapped_column(Float, default=0.0)
 
     # 标准化后的关键字段（方便直接查询比对）

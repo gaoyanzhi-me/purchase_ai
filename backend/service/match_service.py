@@ -6,7 +6,7 @@ from typing import Dict, Any, List
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.ai.qwenvl_client import qwenvl_client
+from backend.ai.vlm_client import vlm_client
 from backend.core.minio_client import minio_client
 from backend.model.match_batch import MatchBatch, MatchDocument, MatchDiscrepancy, MatchStatus
 from backend.repository.match_batch_repo import (
@@ -21,7 +21,7 @@ class MatchService:
     流程：
     1. 上传三份文件到 MinIO（按批次 ID 分文件夹）
     2. 创建批次记录 → DB
-    3. Qwen-VL 依次解析三份文件 → 存 DB
+    3. 视觉模型依次解析三份文件 → 存 DB
     4. 四维比对引擎 → 存 DB
     5. 生成 PDF 报告 → MinIO → 存 DB
     6. 返回批次结果
@@ -78,7 +78,7 @@ class MatchService:
 
             await db.flush()
 
-            # 3. Qwen-VL 解析三份文件
+            # 3. 视觉模型解析三份文件
             docs_parsed: Dict[str, Dict[str, Any]] = {}
 
             for doc_type in self.DOC_TYPES:
@@ -88,8 +88,8 @@ class MatchService:
                     continue
 
                 try:
-                    logger.info(f"Qwen-VL 解析: {doc_type} ← {file_path}")
-                    fields = await qwenvl_client.parse_document(file_path, doc_type)
+                    logger.info(f"VLM 解析: {doc_type} ← {file_path}")
+                    fields = await vlm_client.parse_document(file_path, doc_type)
                     docs_parsed[doc_type] = fields
 
                     # 创建文档记录
@@ -114,7 +114,7 @@ class MatchService:
                     logger.info(f"文档记录已保存: {doc_type} ({len(fields)} 字段)")
 
                 except Exception as e:
-                    logger.error(f"Qwen-VL 解析失败 ({doc_type}): {e}")
+                    logger.error(f"VLM 解析失败 ({doc_type}): {e}")
                     docs_parsed[doc_type] = {"error": str(e)}
 
             await db.flush()

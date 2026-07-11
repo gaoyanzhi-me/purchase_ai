@@ -27,10 +27,10 @@
 │    │                                                     │
 │    ├──→ Requirement Graph ──→ ERP + Inventory + Budget   │
 │    ├──→ Supplier Graph    ──→ SRM + Supplier             │
-│    └──→ ThreeWayMatch     ──→ ERP + Qwen-VL (文件解析)    │
+│    └──→ ThreeWayMatch     ──→ ERP + 视觉模型 (文件解析)    │
 │                                                          │
 │  数据层: MySQL + Redis                                    │
-│  文件解析: pdfplumber (数字PDF) → Qwen-VL (扫描件降级)    │
+│  文件解析: pdfplumber (数字PDF) → 视觉模型 (扫描件降级)    │
 │  记忆:   MySQL 存摘要，对话开头取最近 5 条                  │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
@@ -46,7 +46,7 @@
 |------|------|------|
 | 03_REQUIREMENT_GRAPH.md | 需求澄清 | 对接历史采购、库存、预算和验收规则 |
 | 04_SUPPLIER_GRAPH.md | 供应商评估 | 六维度评分 + 风险识别 |
-| 06_THREE_WAY_MATCH_GRAPH.md | 三单匹配 | 双入口：数据库查询 PO/入库单/发票 + 文件上传(pdfplumber + Qwen-VL 字段提取) → 四维比对 |
+| 06_THREE_WAY_MATCH_GRAPH.md | 三单匹配 | 双入口：数据库查询 PO/入库单/发票 + 文件上传(pdfplumber + 视觉模型 字段提取) → 四维比对 |
 
 Main Graph 意图路由: `requirement` / `supplier` / `three_way_match` / `unknown`
 
@@ -66,7 +66,7 @@ Main Graph 意图路由: `requirement` / `supplier` / `three_way_match` / `unkno
 |------|------|
 | JWT 登录 | `POST /api/auth/login` + `POST /api/auth/refresh`，中间件校验 |
 | 预置账号 | 数据库初始化脚本写入，无注册功能 |
-| 文件解析 | pdfplumber 提取数字 PDF 文本/表格 → Qwen-VL 处理扫描件降级 |
+| 文件解析 | pdfplumber 提取数字 PDF 文本/表格 → 视觉模型 处理扫描件降级 |
 
 ### 基础设施
 
@@ -114,8 +114,8 @@ Main Graph 意图路由: `requirement` / `supplier` / `three_way_match` / `unkno
   MySQL FULLTEXT ──(量大了改 .env)──→ Elasticsearch
 
 扩展点 2: 文件解析
-  Qwen-VL (云端) ──(数据安全需求)──→ MinerU (本地部署)
-  企业阶段: 本地 MinerU 替代 Qwen-VL，数据不出内网
+  视觉模型 (云端) ──(数据安全需求)──→ MinerU (本地部署)
+  企业阶段: 本地 MinerU 替代 视觉模型，数据不出内网
 
 切换方式: 改 .env + pip install，Graph 层零改动。
 ```
@@ -155,6 +155,6 @@ dependencies = [
 ⏭  RAG 整体跳过
 
 三单匹配文件解析方案:
-  当前: pdfplumber (数字PDF) + Qwen-VL (扫描件降级)
+  当前: pdfplumber (数字PDF) + 视觉模型 (扫描件降级)
   扩展: MinerU 本地部署 (企业数据安全)
 ```

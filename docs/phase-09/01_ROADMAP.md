@@ -309,7 +309,7 @@ backend/
 |------|------|----------|----------|
 | P03-T20 | 实现 ThreeWayMatch State | 0.5d | P03-T03 |
 | P03-T21 | 实现 Prompt 模板（document_parse / field_extract / match_compare / discrepancy_report） | 1d | P03-T01 |
-| P03-T22 | 实现文件上传与解析（pdfplumber + Qwen-VL） | 1.5d | Phase 01 |
+| P03-T22 | 实现文件上传与解析（pdfplumber + 视觉模型） | 1.5d | Phase 01 |
 | P03-T23 | 实现 ThreeWayMatch Graph 节点 | 2d | P03-T20, P03-T21 |
 | P03-T24 | 实现 ThreeWayMatch Graph Streaming + Retry | 1d | P03-T23 |
 | P03-T25 | 编写 ThreeWayMatch Graph 集成测试 | 1d | P03-T24 |
@@ -378,7 +378,7 @@ backend/
 [ ] 5. Requirement Graph 能正确澄清采购需求
 [ ] 6. Supplier Graph 能正确搜索和评估供应商
 [ ] 7. ThreeWayMatch Graph 能解析文件并进行三单匹配
-[ ] 8. 文件解析：PDF 文本提取正确、Qwen-VL 字段提取准确
+[ ] 8. 文件解析：PDF 文本提取正确、视觉模型 字段提取准确
 [ ] 9. MCP 调用失败时触发 3 次重试
 [ ] 10. 所有 Graph 集成测试通过
 [ ] 11. 所有 Prompt 模板可成功渲染且变量校验正确
@@ -675,7 +675,7 @@ docker/
 |---------|----------|------|------|------|----------|
 | R01 | LLM API（DeepSeek）不稳定或调用受限 | 高 | 中 | 🔴 | 1. 重试+降级方案 2. 预设 Fallback 响应 |
 | R02 | MCP Server 外部依赖不可用 | 中 | 中 | 🟡 | Mock 数据兜底 + 明确错误提示 |
-| R03 | 文件解析（Qwen-VL）准确率不达预期 | 中 | 中 | 🟡 | 1. pdfplumber 文本提取降级 2. 人工复核入口 |
+| R03 | 文件解析（视觉模型）准确率不达预期 | 中 | 中 | 🟡 | 1. pdfplumber 文本提取降级 2. 人工复核入口 |
 | R04 | 前端 SSE 流式输出浏览器兼容性 | 低 | 低 | 🟢 | 降级为轮询方式 |
 | R05 | 数据库性能瓶颈 | 中 | 低 | 🟢 | 索引优化 + Redis 缓存 |
 | R06 | 技术人员变动 | 高 | 低 | 🟡 | 文档完整 + 知识传递 + 代码注释 |
@@ -709,7 +709,7 @@ docker/
 | 资源 | 说明 | 获取方式 |
 |------|------|----------|
 | DeepSeek API Key | LLM 调用 | 硅基流动平台注册 |
-| Qwen-VL API Key | 文件字段提取 | 硅基流动平台注册 |
+| 视觉模型 API Key | 文件字段提取 | 硅基流动平台注册 |
 | MySQL 8 实例 | 数据库 | Docker 本地 / 云服务 |
 | Redis 7 实例 | 缓存 | Docker 本地 / 云服务 |
 | 服务器 | 部署环境 | 云服务器（2C4G 起步） |

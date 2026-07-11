@@ -300,10 +300,10 @@ DEEPSEEK_API_KEY=sk-your-deepseek-api-key
 DEEPSEEK_BASE_URL=https://api.siliconflow.cn/v1
 DEEPSEEK_MODEL=deepseek-ai/DeepSeek-V3
 
-# ── Qwen-VL API（文件解析）──
-QWEN_VL_API_KEY=sk-your-qwen-api-key
-QWEN_VL_BASE_URL=https://api.siliconflow.cn/v1
-QWEN_VL_MODEL=Qwen/Qwen2-VL-72B-Instruct
+# ── 视觉模型 API（文件解析）──
+VLM_API_KEY=sk-your-qwen-api-key
+VLM_BASE_URL=https://api.siliconflow.cn/v1
+VLM_MODEL=Qwen/Qwen2-VL-72B-Instruct
 
 # ── MCP Server 地址 ──
 MCP_ERP_URL=http://localhost:9001

@@ -5,12 +5,12 @@ from typing import Dict, Any
 
 from loguru import logger
 
-from backend.ai.qwenvl_client import qwenvl_client
+from backend.ai.vlm_client import vlm_client
 from backend.graph.sub.base_node import BaseNode
 
 
 class FileParseNode(BaseNode):
-    """文件解析节点：调用 Qwen-VL 提取上传文件的结构化字段"""
+    """文件解析节点：调用视觉模型提取上传文件的结构化字段"""
 
     name = "file_parse"
 
@@ -29,12 +29,12 @@ class FileParseNode(BaseNode):
                 continue
 
             try:
-                logger.info(f"Qwen-VL 解析: {doc_type} ← {file_path}")
-                parsed = await qwenvl_client.parse_document(file_path, doc_type)
+                logger.info(f"VLM 解析: {doc_type} ← {file_path}")
+                parsed = await vlm_client.parse_document(file_path, doc_type)
                 result[output_key] = parsed
-                logger.info(f"Qwen-VL 提取完成: {doc_type}, 字段数={len(parsed)}")
+                logger.info(f"VLM 提取完成: {doc_type}, 字段数={len(parsed)}")
             except Exception as e:
-                logger.error(f"Qwen-VL 解析失败 ({doc_type}): {e}")
+                logger.error(f"VLM 解析失败 ({doc_type}): {e}")
                 result[output_key] = {"error": str(e)}
 
         return {

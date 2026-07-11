@@ -181,7 +181,7 @@ AI 可以依据文档直接生成代码。
 - LangChain
 - MCP
 - DeepSeek API（硅基流动 OpenAI Compatible API）
-- Qwen-VL（硅基流动，文件字段提取）
+- 视觉模型（硅基流动，文件字段提取）
 - pdfplumber（数字 PDF 文本/表格提取）
 
 ---
@@ -672,7 +672,7 @@ phase-05/
 
 核心范围精简
 
-三单匹配文件解析：当前 pdfplumber + Qwen-VL，扩展 MinerU
+三单匹配文件解析：当前 pdfplumber + 视觉模型，扩展 MinerU
 
 砍掉：RAG / OCR / Milvus / BGE-M3 / BGE-Reranker
 

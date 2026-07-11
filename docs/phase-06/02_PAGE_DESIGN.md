@@ -598,7 +598,7 @@ MatchResult.vue
 
 #### 5.3.3 文件上传入口
 
-三单匹配支持文件上传（pdfplumber + Qwen-VL 解析），入口在 ChatInput 的 FileUploader 组件中：
+三单匹配支持文件上传（pdfplumber + 视觉模型 解析），入口在 ChatInput 的 FileUploader 组件中：
 
 ```
 ChatInput > FileUploader（仅在 intent 为 three_way_match 时可见）

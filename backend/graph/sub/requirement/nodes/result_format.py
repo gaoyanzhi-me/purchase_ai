@@ -6,9 +6,9 @@ from backend.graph.sub.base_node import BaseNode
 
 
 class ResultFormatNode(BaseNode):
-    """结果格式化：生成完整的需求澄清报告
+    """结果格式化：生成完整的需求澄清报告 + 结构化数据
 
-    设计文档 §4.3 — 输出 9 个部分。
+    设计文档 §4.3 — 输出 9 个部分（Markdown）+ structured_data（JSON）。
     """
 
     name = "result_format"
@@ -18,6 +18,7 @@ class ResultFormatNode(BaseNode):
         questions = state.get("clarification_questions", [])
         history = state.get("purchase_history", [])
         stock_info = state.get("stock_info", [])
+        budget_info = state.get("budget_info", {})
 
         # 按优先级排序问题（设计文档 §4.3）
         priority_order = {"high": 0, "medium": 1, "low": 2}
@@ -26,6 +27,7 @@ class ResultFormatNode(BaseNode):
             key=lambda q: priority_order.get(q.get("priority", "low"), 2),
         )
 
+        # ========== Markdown 报告 ==========
         lines: List[str] = []
 
         # 1. 需求概览
@@ -133,8 +135,115 @@ class ResultFormatNode(BaseNode):
 
         output = "\n".join(lines)
 
+        # ========== 结构化数据（前端消费） ==========
+        raw_score = analysis.get("completeness_score", 0)
+        completeness_score = int(raw_score * 100) if raw_score <= 1 else int(raw_score)
+
+        structured_missing = []
+        for q in sorted_questions:
+            structured_missing.append({
+                "field": q.get("field", ""),
+                "question": q.get("question", ""),
+                "level": self._map_priority_to_level(q.get("priority", "low")),
+                "answer": "",
+            })
+
+        structured_anomalies = []
+        for a in anomalies:
+            structured_anomalies.append({
+                "type": a.get("type", ""),
+                "severity": self._map_severity(a.get("severity", "medium")),
+                "description": a.get("detail", ""),
+                "suggestion": a.get("suggestion", ""),
+            })
+
+        structured_data = {
+            "category": analysis.get("category", "未知"),
+            "is_clear": analysis.get("is_clear", False),
+            "completeness_score": completeness_score,
+            "identified_fields": found_fields,
+            "missing_fields": structured_missing,
+            "anomalies": structured_anomalies,
+            "budget": self._build_budget(budget_assessment, budget_info),
+            "stock": self._build_stock(stock_info),
+            "summary": analysis.get("summary", ""),
+        }
+
         return {
             "formatted_output": output,
             "stream_output": output,
+            "structured_data": structured_data,
             "current_node": "result_format",
         }
+
+    @staticmethod
+    def _map_priority_to_level(priority: str) -> str:
+        """将 LLM 输出的 priority 映射为前端使用的 level"""
+        return {"high": "required", "medium": "recommended", "low": "optional"}.get(
+            priority, "optional"
+        )
+
+    @staticmethod
+    def _map_severity(severity: str) -> str:
+        """将 LLM 输出的 severity 映射为前端使用的 error/warning"""
+        return {"high": "error", "medium": "warning", "low": "warning"}.get(
+            severity, "warning"
+        )
+
+    @staticmethod
+    def _build_budget(budget_assessment: Dict[str, Any], budget_info: Dict[str, Any]) -> Dict[str, Any]:
+        """构建前端预算数据结构"""
+        budget_available = budget_assessment.get("budget_available", 0)
+        budget_total = budget_info.get("total", 0) or budget_info.get("budget_total", 0)
+        budget_used = budget_info.get("used", 0) or budget_info.get("budget_used", 0)
+
+        # 如果 budget_info 有总量但 assessment 没有可用额，计算之
+        if budget_total and not budget_available:
+            budget_available = budget_total - budget_used
+
+        usage_rate = round(budget_used / budget_total * 100, 1) if budget_total else 0
+
+        if budget_total == 0:
+            status = "available"  # 无预算信息时默认可用
+        elif budget_available <= 0:
+            status = "exceeded"
+        elif usage_rate > 85:
+            status = "insufficient"
+        else:
+            status = "available"
+
+        return {
+            "department": budget_info.get("department", "未知部门"),
+            "budget_total": budget_total,
+            "budget_used": budget_used,
+            "budget_available": budget_available,
+            "usage_rate": usage_rate,
+            "status": status,
+        }
+
+    @staticmethod
+    def _build_stock(stock_info: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """构建前端库存数据结构"""
+        result = []
+        for item in stock_info[:5]:  # 最多展示 5 条
+            current = item.get("current_quantity", item.get("current_stock", 0))
+            safety = item.get("safety_stock", item.get("min_stock", 0))
+
+            if safety > 0:
+                ratio = current / safety
+                if ratio < 0.5:
+                    status = "critical"
+                elif ratio < 1.0:
+                    status = "low"
+                else:
+                    status = "sufficient"
+            else:
+                status = "sufficient" if current > 0 else "critical"
+
+            result.append({
+                "item_name": item.get("material_name", item.get("item_name", "未知")),
+                "current_stock": current,
+                "safety_stock": safety,
+                "status": status,
+            })
+        return result

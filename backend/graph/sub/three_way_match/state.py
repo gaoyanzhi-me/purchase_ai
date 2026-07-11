@@ -26,7 +26,7 @@ class ThreeWayMatchState(SubGraphBaseState):
     receipt_file_path: str
     invoice_file_path: str
 
-    # 文件解析结果（Qwen-VL 提取的字段）
+    # 文件解析结果（视觉模型提取的字段）
     po_parsed: Dict[str, Any]
     receipt_parsed: Dict[str, Any]
     invoice_parsed: Dict[str, Any]

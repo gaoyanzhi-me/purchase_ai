@@ -183,10 +183,10 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.siliconflow.cn/v1}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-ai/DeepSeek-V3}
-      # Qwen-VL (文件解析)
-      QWEN_VL_API_KEY: ${QWEN_VL_API_KEY:-${DEEPSEEK_API_KEY}}
-      QWEN_VL_BASE_URL: ${QWEN_VL_BASE_URL:-https://api.siliconflow.cn/v1}
-      QWEN_VL_MODEL: ${QWEN_VL_MODEL:-Qwen/Qwen2-VL-72B-Instruct}
+      # 视觉模型 (文件解析)
+      VLM_API_KEY: ${VLM_API_KEY:-${DEEPSEEK_API_KEY}}
+      VLM_BASE_URL: ${VLM_BASE_URL:-https://api.siliconflow.cn/v1}
+      VLM_MODEL: ${VLM_MODEL:-Qwen/Qwen2-VL-72B-Instruct}
       # JWT
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}

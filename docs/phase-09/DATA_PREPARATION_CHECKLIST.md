@@ -54,8 +54,8 @@
 | 13 | `OPENAI_API_KEY` | - | **[硅基流动](https://siliconflow.cn)** 申请 |
 | 14 | `OPENAI_API_BASE` | `https://api.siliconflow.cn/v1` | 硅基流动 API 地址 |
 | 15 | `LLM_DEFAULT_MODEL` | `deepseek-chat` | 硅基流动模型列表 |
-| 16 | `QwenVL_API_KEY` | - | **[硅基流动](https://siliconflow.cn)** 申请 |
-| 17 | `QwenVL_BASE_URL` | `https://api.siliconflow.cn/v1` | 硅基流动 API 地址 |
+| 16 | `VLM_API_KEY` | - | **[硅基流动](https://siliconflow.cn)** 申请 |
+| 17 | `VLM_BASE_URL` | `https://api.siliconflow.cn/v1` | 硅基流动 API 地址 |
 | 18 | `JWT_SECRET_KEY` | - | 自行生成（`openssl rand -hex 32`） |
 
 ---
@@ -98,7 +98,7 @@
 | # | 表名 | 说明 | 预计数据来源 |
 |---|------|------|-------------|
 | 22 | `match_batch` | 三单匹配批次主表 | 运行时按需创建（空表即可） |
-| 23 | `match_document` | 匹配文档解析结果 | Qwen-VL 解析后写入（空表即可） |
+| 23 | `match_document` | 匹配文档解析结果 | 视觉模型 解析后写入（空表即可） |
 | 24 | `match_discrepancy` | 匹配差异明细 | 匹配引擎输出（空表即可） |
 
 ---

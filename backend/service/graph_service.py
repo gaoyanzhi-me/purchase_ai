@@ -124,6 +124,14 @@ class GraphService:
                                 }
                                 total_tokens += 1
 
+                        # 提取结构化数据（前端交互用）
+                        structured = output.get("structured_data")
+                        if structured:
+                            yield {
+                                "type": "structured_data",
+                                "data": structured,
+                            }
+
                         # 检查是否有 PDF 报告生成
                         report_path = output.get("report_file_path", "")
                         if report_path:

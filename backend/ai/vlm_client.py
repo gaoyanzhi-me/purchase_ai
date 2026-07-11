@@ -1,4 +1,4 @@
-# backend/ai/qwenvl_client.py
+# backend/ai/vlm_client.py
 
 import base64
 import json
@@ -13,10 +13,10 @@ from openai import OpenAI
 from backend.settings import settings
 
 
-class QwenVLClient:
-    """Qwen-VL 多模态客户端 — 文件字段提取
+class VLMClient:
+    """视觉多模态客户端 — 文件字段提取
 
-    通过硅基流动 OpenAI Compatible API 调用 Qwen-VL 模型，
+    通过 OpenAI Compatible API 调用视觉语言模型（VLM），
     从发票、入库单、采购订单的图片/PDF 中提取结构化字段。
 
     支持本地文件路径和 MinIO 对象路径（自动下载到临时文件）。
@@ -35,8 +35,8 @@ class QwenVLClient:
     def client(self) -> OpenAI:
         if self._client is None:
             self._client = OpenAI(
-                api_key=settings.qwenvl_api_key,
-                base_url=settings.qwenvl_base_url,
+                api_key=settings.vlm_api_key,
+                base_url=settings.vlm_base_url,
             )
         return self._client
 
@@ -77,7 +77,7 @@ class QwenVLClient:
 
             file_size_mb = len(file_data) / (1024 * 1024)
             logger.info(
-                f"Qwen-VL 解析{doc_type_cn}: {file_path} ({file_size_mb:.2f}MB)"
+                f"VLM 解析{doc_type_cn}: {file_path} ({file_size_mb:.2f}MB)"
             )
 
             if file_size_mb > settings.max_upload_size_mb:
@@ -116,9 +116,9 @@ class QwenVLClient:
                 },
             ]
 
-            # 4. 调用 Qwen-VL
+            # 4. 调用视觉模型
             response = self.client.chat.completions.create(
-                model=settings.qwenvl_model,
+                model=settings.vlm_model,
                 messages=messages,
                 temperature=0.1,
                 max_tokens=2048,
@@ -127,14 +127,14 @@ class QwenVLClient:
             content = response.choices[0].message.content
             result = self._parse_json_response(content)
             logger.info(
-                f"Qwen-VL 解析完成: {doc_type}, "
+                f"VLM 解析完成: {doc_type}, "
                 f"提取字段 {len(result)}个, "
                 f"tokens={response.usage.total_tokens}"
             )
             return result
 
         except Exception as e:
-            logger.error(f"Qwen-VL 解析失败: {doc_type}, {e}")
+            logger.error(f"VLM 解析失败: {doc_type}, {e}")
             raise
         finally:
             # 清理临时文件
@@ -193,7 +193,7 @@ class QwenVLClient:
         return prompts.get(doc_type, prompts["invoice"])
 
     def _parse_json_response(self, content: Optional[str]) -> Dict[str, Any]:
-        """解析 Qwen-VL 返回的 JSON"""
+        """解析 VLM 返回的 JSON"""
         if not content:
             return {}
         try:
@@ -205,9 +205,9 @@ class QwenVLClient:
                     return json.loads(match.group())
                 except json.JSONDecodeError:
                     pass
-            logger.warning(f"无法解析 Qwen-VL 响应: {content[:200]}...")
+            logger.warning(f"无法解析 VLM 响应: {content[:200]}...")
             return {"raw_response": content}
 
 
 # 全局单例
-qwenvl_client = QwenVLClient()
+vlm_client = VLMClient()

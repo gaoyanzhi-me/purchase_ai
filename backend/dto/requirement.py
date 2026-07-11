@@ -49,3 +49,24 @@ class RequirementAnalysisResult(BaseModel):
         default_factory=list, description="澄清问题"
     )
     summary: str = Field(description="分析摘要")
+
+
+class MissingFieldItem(BaseModel):
+    """缺失字段项（前端交互用）"""
+    field: str = Field(description="字段名称")
+    question: str = Field(description="补充提示")
+    level: str = Field(description="重要程度: required / recommended / optional")
+    answer: str = Field(default="", description="用户填写的答案")
+
+
+class StructuredAnalysisResult(BaseModel):
+    """结构化分析结果（前端消费）"""
+    category: str = Field(description="需求类别")
+    is_clear: bool = Field(description="需求是否清晰")
+    completeness_score: int = Field(description="完整度评分 0-100")
+    identified_fields: List[str] = Field(default_factory=list, description="已识别字段")
+    missing_fields: List[MissingFieldItem] = Field(default_factory=list, description="缺失字段")
+    anomalies: List[Dict[str, Any]] = Field(default_factory=list, description="异常列表")
+    budget: Dict[str, Any] = Field(default_factory=dict, description="预算状态")
+    stock: List[Dict[str, Any]] = Field(default_factory=list, description="库存状态")
+    summary: str = Field(description="分析摘要")

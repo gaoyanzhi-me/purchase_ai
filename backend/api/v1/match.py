@@ -25,7 +25,7 @@ async def match_upload(
     """三单匹配 — 上传三份文件并执行匹配
 
     接受三份非结构化文件（采购订单 + 入库单 + 发票），
-    Qwen-VL 提取字段 → 四维比对 → DB 持久化 → PDF 报告。
+    视觉模型提取字段 → 四维比对 → DB 持久化 → PDF 报告。
 
     Returns:
         batch_no, match_level, overall_score, discrepancies, report_url

@@ -28,10 +28,10 @@ class Settings(BaseSettings):
     openai_api_base: str = "https://api.siliconflow.cn/v1"
     llm_default_model: str = "deepseek-chat"
 
-    # Qwen-VL（三单匹配文件解析）
-    qwenvl_api_key: str = ""
-    qwenvl_base_url: str = "https://api.siliconflow.cn/v1"
-    qwenvl_model: str = "Qwen/Qwen2-VL-72B-Instruct"
+    # 视觉模型（三单匹配文件解析）
+    vlm_api_key: str = ""
+    vlm_base_url: str = "https://api.siliconflow.cn/v1"
+    vlm_model: str = "Qwen/Qwen2-VL-72B-Instruct"
 
     # 文件上传
     upload_dir: str = "./uploads"
