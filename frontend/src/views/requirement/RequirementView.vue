@@ -441,7 +441,7 @@
             {{ item.severity === 'error' ? '错误' : '警告' }}
           </el-tag>
           <div class="anomaly-body">
-            <p class="anomaly-type">{{ item.type }}</p>
+            <p class="anomaly-type">{{ getAnomalyTypeLabel(item.type) }}</p>
             <p class="anomaly-desc">{{ item.description }}</p>
             <p class="anomaly-suggest">建议：{{ item.suggestion }}</p>
           </div>
@@ -1280,6 +1280,7 @@ function budgetStatusLabel(s: string): string {
 }
 
 function getAnomalyTypeLabel(type: string): string {
+  if (!type) return '未知异常'
   const map: Record<string, string> = {
     cycle_too_short: '交付周期过短',
     budget_approval_issue: '预算审批问题',
@@ -1293,8 +1294,17 @@ function getAnomalyTypeLabel(type: string): string {
     specification_ambiguous: '规格模糊',
     quantity_unreasonable: '数量异常',
     price_anomaly: '价格异常',
+    missing_info: '信息缺失',
+    inconsistent_data: '数据不一致',
+    compliance_risk: '合规风险',
+    deadline_risk: '工期风险',
+    cost_overrun: '成本超支',
+    duplicate_request: '重复需求',
   }
-  return map[type] || type
+  // 已知映射直接返回
+  if (map[type]) return map[type]
+  // 兜底：下划线替换为空格，首字母大写（英文 → 可读格式）
+  return type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
 function formatMoney(n: number): string {
