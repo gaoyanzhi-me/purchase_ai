@@ -32,9 +32,9 @@ class GraphManager:
         from backend.graph.main.checkpoint_node import checkpoint_save_node
         from backend.graph.main.memory_node import memory_manager_node
         from backend.graph.main.error_handler_node import error_handler_node
-        from backend.graph.sub.requirement_graph import requirement_graph
-        from backend.graph.sub.supplier_graph import supplier_graph
-        from backend.graph.sub.three_way_match_graph import three_way_match_graph
+        from backend.graph.sub.requirement import requirement_graph
+        from backend.graph.sub.supplier import supplier_graph
+        from backend.graph.sub.three_way_match import three_way_match_graph
 
         workflow = StateGraph(MainGraphState)
 

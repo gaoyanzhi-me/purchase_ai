@@ -39,22 +39,19 @@ async def chat_stream(
                 event_type = event.get("type", "message")
                 event_data = {k: v for k, v in event.items() if k != "type"}
 
-                yield {
-                    "event": event_type,
-                    "data": json.dumps(event_data, ensure_ascii=False),
-                }
+                # SSE 格式: event: xxx\ndata: xxx\n\n
+                data_json = json.dumps(event_data, ensure_ascii=False)
+                yield f"event: {event_type}\ndata: {data_json}\n\n"
 
                 await asyncio.sleep(0)
 
         except Exception as e:
             logger.error(f"Stream 异常: {e}")
-            yield {
-                "event": "error",
-                "data": json.dumps({
-                    "code": "CHAT_STREAM_ERROR",
-                    "message": str(e),
-                }, ensure_ascii=False),
-            }
+            error_json = json.dumps({
+                "code": "CHAT_STREAM_ERROR",
+                "message": str(e),
+            }, ensure_ascii=False)
+            yield f"event: error\ndata: {error_json}\n\n"
 
     return StreamingResponse(
         event_generator(),

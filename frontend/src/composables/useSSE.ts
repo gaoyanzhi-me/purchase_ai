@@ -128,6 +128,12 @@ export function useSSE() {
       reader.releaseLock()
     }
 
+    // 兜底：流结束但无任何数据且无错误 → 视为异常
+    if (!content.value && !error.value) {
+      error.value = '服务未返回有效数据，请重试'
+      connectionState.value = 'error'
+    }
+
     isStreaming.value = false
   }
 

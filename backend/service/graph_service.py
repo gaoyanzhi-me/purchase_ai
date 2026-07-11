@@ -171,7 +171,9 @@ class GraphService:
             }
 
         except Exception as e:
-            logger.error(f"Graph 流式执行失败: {e}")
+            logger.opt(exception=True).error(
+                f"Graph 流式执行失败: type={type(e).__name__}, msg={e!r}"
+            )
             elapsed_ms = int((time.time() - start_time) * 1000)
             yield {
                 "type": "error",

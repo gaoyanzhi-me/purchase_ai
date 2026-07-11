@@ -184,7 +184,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { RequirementResult, StockOverview, BudgetStatus } from '@/types/requirement'
 
 const authStore = useAuthStore()
-const { isStreaming, content, startStream } = useSSE()
+const { isStreaming, content, error: sseError, startStream } = useSSE()
 
 const queryText = ref('')
 const analyzing = ref(false)
@@ -205,6 +205,11 @@ async function doAnalyze() {
       { message: text, intent: 'requirement' },
       authStore.accessToken
     )
+
+    if (sseError.value) {
+      ElMessage.error(sseError.value)
+      return
+    }
 
     if (content.value) {
       result.value = parseRequirementContent(content.value)

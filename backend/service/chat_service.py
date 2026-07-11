@@ -187,10 +187,8 @@ class ChatService:
                 memory = ConversationMemory(
                     session_id=session_id,
                     user_id=int(user_id) if user_id.isdigit() else 0,
-                    role="user",
-                    content=user_message,
                     summary=user_message[:200],
-                    keywords=json.dumps(self._extract_keywords(user_message)),
+                    keywords=json.dumps(self._extract_keywords(user_message), ensure_ascii=False),
                 )
                 await repo.create(memory)
                 await db.commit()
