@@ -129,9 +129,20 @@ class MCPGateway:
             for tool in self._registry.values()
         ]
 
-    async def call(self, call: MCPToolCall, db: AsyncSession = None) -> MCPToolResponse:
-        """调用 MCP Tool（完整生命周期），可选传入 DB session"""
+    async def call(self, call: MCPToolCall, db: AsyncSession = None, use_db: bool = False) -> MCPToolResponse:
+        """调用 MCP Tool（完整生命周期），可选传入 DB session 或自动创建"""
         start = datetime.now()
+
+        # 如果指定 use_db 且未传入 db，则自动创建 session
+        if use_db and db is None:
+            from backend.core.database import AsyncSessionLocal
+            async with AsyncSessionLocal() as session:
+                return await self._execute_call(call, session, start)
+
+        return await self._execute_call(call, db, start)
+
+    async def _execute_call(self, call: MCPToolCall, db: AsyncSession, start: datetime) -> MCPToolResponse:
+        """执行 MCP Tool 调用"""
 
         # 1. 查找 Tool
         full_name = f"{call.server_name}.{call.tool_name}"

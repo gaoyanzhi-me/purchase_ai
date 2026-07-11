@@ -254,12 +254,14 @@ const nodeLabelMap: Record<string, string> = {
 // ===== 星星渲染 =====
 // 使用 SVG 星星，支持半星
 function renderStars(rating: number): string {
+  // 限制在 0-5 范围
+  rating = Math.max(0, Math.min(5, rating))
   // rating: 0-5，半星步进
   const fullStars = Math.floor(rating)
   const hasHalf = (rating % 1) >= 0.25 && (rating % 1) < 0.75
   const roundUp = (rating % 1) >= 0.75
-  const totalFull = roundUp ? fullStars + 1 : fullStars
-  const emptyStars = 5 - totalFull - (hasHalf ? 1 : 0)
+  const totalFull = Math.min(5, roundUp ? fullStars + 1 : fullStars)
+  const emptyStars = Math.max(0, 5 - totalFull - (hasHalf ? 1 : 0))
 
   let html = ''
   // 满星
@@ -510,6 +512,9 @@ async function doEvaluate() {
       ElMessage.warning('未获取到结构化评估数据，请查看下方报告')
       stage.value = 'done'
     } else {
+      // 等待至少1秒，确保用户消息先保存完成（按时间顺序）
+      await new Promise(resolve => setTimeout(resolve, 1000))
+
       // 评估完成，保存 AI 回复
       try {
         const savedMsg = await saveMessageApi({
@@ -543,12 +548,20 @@ function viewSupplierDetail(row: SupplierRankItem | SupplierEvaluation) {
 }
 
 function riskLevelType(level: string): string {
-  const map: Record<string, string> = { critical: 'danger', high: 'warning', medium: 'info', low: '' }
+  const map: Record<string, string> = {
+    critical: 'danger', '严重风险': 'danger',
+    high: 'warning', '高风险': 'warning',
+    medium: 'info', '中风险': 'info',
+    low: '', '低风险': '',
+  }
   return map[level] || 'info'
 }
 
 function riskLevelLabel(level: string): string {
-  const map: Record<string, string> = { critical: '严重', high: '高', medium: '中', low: '低' }
+  const map: Record<string, string> = {
+    critical: '严重风险', high: '高风险', medium: '中风险', low: '低风险',
+    '严重风险': '严重风险', '高风险': '高风险', '中风险': '中风险', '低风险': '低风险',
+  }
   return map[level] || level
 }
 </script>
@@ -993,9 +1006,10 @@ function riskLevelLabel(level: string): string {
   background: #fef2f2;
   border: 1px solid #fecaca;
 
-  &.low { background: #f0fdf4; border-color: #bbf7d0; }
-  &.medium { background: #FFF1E6; border-color: #FDBA74; }
-  &.high { background: #FFF1E6; border-color: #FDBA74; }
+  &.low, &.低风险 { background: #f0fdf4; border-color: #bbf7d0; }
+  &.medium, &.中风险 { background: #FFF1E6; border-color: #FDBA74; }
+  &.high, &.高风险 { background: #FFF1E6; border-color: #FDBA74; }
+  &.critical, &.严重风险 { background: #fef2f2; border-color: #fecaca; }
 
   .risk-header {
     display: flex;

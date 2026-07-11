@@ -34,7 +34,17 @@
           >
             {{ item.locked ? '已完成' : '进行中' }}
           </el-tag>
-          <span class="item-time">{{ formatTime(item.updated_at) }}</span>
+          <div class="item-bottom">
+            <span class="item-time">{{ formatTime(item.updated_at) }}</span>
+            <el-button
+              text
+              size="small"
+              class="item-delete"
+              @click.stop="$emit('delete-item', item.session_id)"
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </div>
         </div>
       </div>
     </el-scrollbar>
@@ -42,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { Plus, Refresh, Delete } from '@element-plus/icons-vue'
 import type { HistoryPanelItem } from '@/stores/requirement'
 
 defineProps<{
@@ -54,6 +64,7 @@ defineProps<{
 defineEmits<{
   'new-analysis': []
   'select-item': [item: HistoryPanelItem]
+  'delete-item': [sessionId: string]
   'refresh': []
 }>()
 
@@ -130,6 +141,10 @@ function formatTime(iso: string): string {
 
   &:hover {
     background: #f3f4f6;
+
+    .item-delete {
+      opacity: 1;
+    }
   }
 
   &.active {
@@ -167,9 +182,26 @@ function formatTime(iso: string): string {
     font-size: 11px;
   }
 
+  .item-bottom {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
   .item-time {
     font-size: 11px;
     color: #9ca3af;
+  }
+
+  .item-delete {
+    opacity: 0;
+    padding: 2px;
+    color: #9ca3af;
+    transition: all 0.15s;
+
+    &:hover {
+      color: #ef4444;
+    }
   }
 }
 </style>

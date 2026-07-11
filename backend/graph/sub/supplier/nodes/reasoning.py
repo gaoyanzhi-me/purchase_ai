@@ -30,21 +30,28 @@ class ReasoningNode(BaseNode):
 
                 scores: Dict[str, float] = {}
 
-                # 1. 价格竞争力 (25%)
+                # 1. 价格竞争力 (25%) - 价格越低分数越高，使用反向评分
                 quote_entries = [q for q in quotation_data if q.get("supplier_id") == supplier_id]
-                scores["price_competitiveness"] = quote_entries[0].get("avg_price_competitiveness", 70.0) if quote_entries else 70.0
+                if quote_entries:
+                    avg_price = quote_entries[0].get("avg_price_competitiveness", 0.0)
+                    logger.info(f"供应商 {supplier_name} 平均价格: {avg_price}")
+                    # 价格评分：基准100分，每20元扣1分，最低0分
+                    scores["price_competitiveness"] = max(0.0, min(100.0, 100.0 - avg_price / 20.0))
+                    logger.info(f"供应商 {supplier_name} 价格竞争力评分: {scores['price_competitiveness']}")
+                else:
+                    scores["price_competitiveness"] = 70.0
 
                 # 2. 交付可靠性 (20%)
                 delivery_entries = [d for d in delivery_records if d.get("supplier_id") == supplier_id]
-                scores["delivery_reliability"] = delivery_entries[0].get("on_time_rate", 80.0) if delivery_entries else 80.0
+                scores["delivery_reliability"] = max(0.0, min(100.0, delivery_entries[0].get("on_time_rate", 80.0) if delivery_entries else 80.0))
 
                 # 3. 质量合格率 (20%)
                 quality_entries = [q for q in quality_metrics if q.get("supplier_id") == supplier_id]
-                scores["quality_qualification"] = quality_entries[0].get("qualification_rate", 85.0) if quality_entries else 85.0
+                scores["quality_qualification"] = max(0.0, min(100.0, quality_entries[0].get("qualification_rate", 85.0) if quality_entries else 85.0))
 
                 # 4. 售后服务 (15%)
                 after_svc_entries = [a for a in after_service_records if a.get("supplier_id") == supplier_id]
-                scores["after_service"] = after_svc_entries[0].get("satisfaction_rate", 80.0) if after_svc_entries else 80.0
+                scores["after_service"] = max(0.0, min(100.0, after_svc_entries[0].get("satisfaction_rate", 80.0) if after_svc_entries else 80.0))
 
                 # 5. 企业资质 (10%)
                 qual_entries = [q for q in qualification_data if q.get("supplier_id") == supplier_id]
@@ -57,11 +64,11 @@ class ReasoningNode(BaseNode):
                 # 6. 历史合作 (10%)
                 scores["history_cooperation"] = 75.0
 
-                # 加权总分
-                overall_score = sum(
+                # 加权总分（限制在 0-100 范围）
+                overall_score = min(100.0, max(0.0, sum(
                     scores.get(dim, 0) * weight
                     for dim, weight in EVALUATION_WEIGHTS.items()
-                )
+                )))
 
                 # 风险等级
                 if overall_score >= 85:
@@ -100,7 +107,7 @@ class ReasoningNode(BaseNode):
                         {
                             "type": "综合评估",
                             "description": f"供应商 {supplier_name} 综合得分 {overall_score:.1f}",
-                            "level": "low" if overall_score >= 85 else ("medium" if overall_score >= 70 else "high"),
+                            "level": "低风险" if overall_score >= 85 else ("中风险" if overall_score >= 70 else "高风险"),
                             "impact": recommendation,
                         }
                     ],

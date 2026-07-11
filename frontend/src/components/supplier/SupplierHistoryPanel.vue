@@ -26,7 +26,17 @@
           <div class="item-title">{{ item.title || '供应商评估' }}</div>
         </div>
         <div class="item-meta">
-          <span class="item-time">{{ formatTime(item.updated_at) }}</span>
+          <div class="item-bottom">
+            <span class="item-time">{{ formatTime(item.updated_at) }}</span>
+            <el-button
+              text
+              size="small"
+              class="item-delete"
+              @click.stop="$emit('delete-item', item.session_id)"
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </div>
         </div>
       </div>
     </el-scrollbar>
@@ -34,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { Plus, Refresh, Delete } from '@element-plus/icons-vue'
 import type { SupplierHistoryItem } from '@/stores/supplier'
 
 defineProps<{
@@ -46,6 +56,7 @@ defineProps<{
 defineEmits<{
   'new-evaluation': []
   'select-item': [item: SupplierHistoryItem]
+  'delete-item': [sessionId: string]
   'refresh': []
 }>()
 
@@ -122,6 +133,10 @@ function formatTime(iso: string): string {
 
   &:hover {
     background: #f3f4f6;
+
+    .item-delete {
+      opacity: 1;
+    }
   }
 
   &.active {
@@ -155,9 +170,26 @@ function formatTime(iso: string): string {
   gap: 4px;
   flex-shrink: 0;
 
+  .item-bottom {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
   .item-time {
     font-size: 11px;
     color: #9ca3af;
+  }
+
+  .item-delete {
+    opacity: 0;
+    padding: 2px;
+    color: #9ca3af;
+    transition: all 0.15s;
+
+    &:hover {
+      color: #ef4444;
+    }
   }
 }
 </style>

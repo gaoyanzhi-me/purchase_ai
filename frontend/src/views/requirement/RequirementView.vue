@@ -1104,6 +1104,9 @@ async function doAnalyze() {
       stage.value = 'idle'
       ElMessage.warning('未获取到结构化分析数据，请查看下方报告')
     } else {
+      // 等待至少1秒，确保用户消息先保存完成（按时间顺序）
+      await new Promise(resolve => setTimeout(resolve, 1000))
+
       // 分析完成，保存 AI 回复到 ChatMessage 表
       try {
         const savedMsg = await saveMessageApi({

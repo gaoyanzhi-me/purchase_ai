@@ -65,6 +65,7 @@
           :loading="reqStore.historyLoading"
           @new-analysis="handleNewRequirement"
           @select-item="handleSelectRequirement"
+          @delete-item="handleDeleteRequirement"
           @refresh="reqStore.loadHistory()"
         />
         <SupplierHistoryPanel
@@ -74,6 +75,7 @@
           :loading="supplierStore.historyLoading"
           @new-evaluation="handleNewSupplierEvaluation"
           @select-item="handleSelectSupplierEvaluation"
+          @delete-item="handleDeleteSupplier"
           @refresh="supplierStore.loadHistory()"
         />
         <SessionList
@@ -323,6 +325,46 @@ function handleNewSupplierEvaluation() {
 
 function handleSelectSupplierEvaluation(item: { session_id: string }) {
   supplierStore.setCurrentSessionId(item.session_id)
+}
+
+async function handleDeleteRequirement(sessionId: string) {
+  try {
+    await ElMessageBox.confirm('确定删除该分析记录？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await deleteSessionApi(sessionId)
+    // 从历史列表中移除
+    reqStore.historyList = reqStore.historyList.filter(s => s.session_id !== sessionId)
+    // 如果删除的是当前选中的，清空选中
+    if (reqStore.currentSessionId === sessionId) {
+      reqStore.setCurrentSessionId('')
+    }
+    ElMessage.success('已删除')
+  } catch {
+    // Cancelled
+  }
+}
+
+async function handleDeleteSupplier(sessionId: string) {
+  try {
+    await ElMessageBox.confirm('确定删除该评估记录？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await deleteSessionApi(sessionId)
+    // 从历史列表中移除
+    supplierStore.historyList = supplierStore.historyList.filter(s => s.session_id !== sessionId)
+    // 如果删除的是当前选中的，清空选中
+    if (supplierStore.currentSessionId === sessionId) {
+      supplierStore.setCurrentSessionId('')
+    }
+    ElMessage.success('已删除')
+  } catch {
+    // Cancelled
+  }
 }
 
 // 进入聊天页时加载会话列表

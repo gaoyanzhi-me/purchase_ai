@@ -11,6 +11,8 @@ def score_to_star(score: float) -> float:
     转换规则：星星数 = 分数 / 20，四舍五入到最近的 0.5
     示例：100→5.0, 85→4.5, 73→3.5, 60→3.0, 45→2.5
     """
+    # 限制分数在 0-100 范围
+    score = max(0.0, min(100.0, score))
     star = score / 20.0
     return round(round(star * 2) / 2, 1)
 
@@ -88,7 +90,11 @@ class ResultFormatNode(BaseNode):
             if risks:
                 lines.append("**风险提示:**")
                 for r in risks:
-                    lines.append(f"- [{r.get('level', '')}] {r.get('type', '')}: {r.get('description', '')}")
+                    level = r.get('level', '')
+                    # 兼容旧数据中的英文风险等级
+                    level_map = {'low': '低风险', 'medium': '中风险', 'high': '高风险', 'critical': '严重风险'}
+                    level_cn = level_map.get(level, level)
+                    lines.append(f"- [{level_cn}] {r.get('type', '')}: {r.get('description', '')}")
                 lines.append("")
 
         # 综合建议
@@ -148,7 +154,7 @@ class ResultFormatNode(BaseNode):
                     {
                         "type": r.get("type", ""),
                         "description": r.get("description", ""),
-                        "level": r.get("level", "medium"),
+                        "level": r.get("level", "中风险"),
                         "impact": r.get("impact", ""),
                     }
                     for r in ev.get("risks", [])
