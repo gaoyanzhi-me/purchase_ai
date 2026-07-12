@@ -241,10 +241,11 @@ watch(() => props.activeCategory, () => {
   border-radius: 8px;
   margin-bottom: 2px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: all 0.15s;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  border-left: 3px solid transparent;
 
   &:hover {
     background: #f3f4f6;
@@ -256,9 +257,16 @@ watch(() => props.activeCategory, () => {
 
   &.active {
     background: #E7EBEB;
+    border-left: 3px solid #0F3B3E;
+    padding-left: 11px;
 
     .session-title {
       color: #0F3B3E;
+      font-weight: 600;
+    }
+
+    .session-preview {
+      color: #4b5563;
     }
   }
 }

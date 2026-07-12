@@ -157,6 +157,126 @@ class VLMClient:
                 except OSError:
                     pass
 
+    async def identify_document_type(
+        self, file_path: str
+    ) -> Dict[str, Any]:
+        """识别文档类型（不提取字段，只做分类）
+
+        Args:
+            file_path: 文件路径（本地路径或 MinIO 对象路径）
+
+        Returns:
+            {"doc_type": "contract|purchase_order|invoice|unknown", "confidence": 0.9, "reason": "..."}
+        """
+        is_temp = False
+
+        # 如果文件不在本地（是 MinIO 对象路径），先从 MinIO 下载
+        if not os.path.exists(file_path):
+            from backend.core.minio_client import minio_client
+
+            logger.info(f"[类型识别] 从 MinIO 下载文件: {file_path}")
+            raw_data = minio_client.download(file_path)
+
+            ext = os.path.splitext(file_path)[1] or ".pdf"
+            tmp_fd, tmp_path = tempfile.mkstemp(suffix=ext)
+            os.close(tmp_fd)
+            with open(tmp_path, "wb") as f:
+                f.write(raw_data)
+            file_path = tmp_path
+            is_temp = True
+
+        try:
+            ext = os.path.splitext(file_path)[1].lower()
+
+            # PDF 文件先转为图片
+            if ext == ".pdf":
+                file_path = self._pdf_to_image(file_path)
+                is_temp = True
+
+            # 将文件转为 base64
+            with open(file_path, "rb") as f:
+                file_data = f.read()
+
+            base64_image = base64.b64encode(file_data).decode("utf-8")
+
+            # 确定 media_type
+            ext = os.path.splitext(file_path)[1].lower()
+            if ext in (".jpg", ".jpeg"):
+                media_type = "image/jpeg"
+            elif ext == ".png":
+                media_type = "image/png"
+            else:
+                media_type = "image/png"
+
+            # 通用识别 prompt
+            system_prompt = (
+                "你是一个专业的单据类型识别助手。请判断这张图片属于以下哪种单据类型：\n"
+                "- contract：合同（采购合同、销售合同、框架协议等）\n"
+                "- purchase_order：采购订单（采购单、订购单等）\n"
+                "- invoice：发票（增值税发票、普通发票等）\n"
+                "- unknown：其他类型（送货单、入库单、报价单、收据等不属于以上三类的文件）\n\n"
+                "请严格按 JSON 格式返回：\n"
+                '{"doc_type": "contract|purchase_order|invoice|unknown", '
+                '"confidence": 0.0到1.0的置信度, '
+                '"reason": "判断依据的简要说明"}'
+            )
+
+            data_url = f"data:{media_type};base64,{base64_image}"
+
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": data_url}},
+                        {
+                            "type": "text",
+                            "text": "请识别这张图片的单据类型，严格按 JSON 格式返回。",
+                        },
+                    ],
+                },
+            ]
+
+            response = self.client.chat.completions.create(
+                model=settings.vlm_model,
+                messages=messages,
+                temperature=0.1,
+                max_tokens=256,
+                response_format={"type": "json_object"},
+            )
+
+            content = response.choices[0].message.content
+            result = self._parse_json_response(content)
+
+            # 规范化返回值
+            doc_type = result.get("doc_type", "unknown")
+            if doc_type not in ("contract", "purchase_order", "invoice", "unknown"):
+                doc_type = "unknown"
+
+            confidence = float(result.get("confidence", 0) or 0)
+            reason = result.get("reason", "")
+
+            logger.info(
+                f"[类型识别] {file_path} → {doc_type} "
+                f"(置信度: {confidence:.0%}, 依据: {reason})"
+            )
+
+            return {
+                "doc_type": doc_type,
+                "confidence": confidence,
+                "reason": reason,
+            }
+
+        except Exception as e:
+            logger.error(f"[类型识别] 识别失败: {e}")
+            return {"doc_type": "unknown", "confidence": 0, "reason": f"识别失败: {str(e)}"}
+        finally:
+            if is_temp and os.path.exists(file_path):
+                try:
+                    os.unlink(file_path)
+                except OSError:
+                    pass
+
     def _get_extraction_prompt(self, doc_type: str) -> str:
         """获取文档提取的 System Prompt"""
         prompts = {

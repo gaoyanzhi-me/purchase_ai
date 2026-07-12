@@ -39,6 +39,9 @@ api.interceptors.response.use(
     const originalRequest = error.config
     const authStore = useAuthStore()
 
+    // 提取后端返回的错误信息（非 Axios 默认的 generic message）
+    const backendMessage = error.response?.data?.message
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       if (isRefreshing) {
         return new Promise((resolve) => {
@@ -66,7 +69,7 @@ api.interceptors.response.use(
       router.push('/login')
     }
 
-    return Promise.reject(error)
+    return Promise.reject(new Error(backendMessage || error.message))
   },
 )
 

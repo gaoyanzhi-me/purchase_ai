@@ -33,7 +33,9 @@
                   drag
                   :auto-upload="false"
                   :limit="1"
+                  :on-exceed="(files: any) => handleExceed('contract', contractUploadRef, files)"
                   :on-change="(f: any) => handleFileChange('contract', f)"
+                  :on-remove="() => handleRemove('contract')"
                   accept=".pdf,.jpg,.jpeg,.png"
                 >
                   <el-icon class="upload-icon"><UploadFilled /></el-icon>
@@ -51,7 +53,9 @@
                   drag
                   :auto-upload="false"
                   :limit="1"
+                  :on-exceed="(files: any) => handleExceed('po', poUploadRef, files)"
                   :on-change="(f: any) => handleFileChange('po', f)"
+                  :on-remove="() => handleRemove('po')"
                   accept=".pdf,.jpg,.jpeg,.png"
                 >
                   <el-icon class="upload-icon"><UploadFilled /></el-icon>
@@ -64,11 +68,14 @@
               <div class="upload-item">
                 <div class="upload-label">发票</div>
                 <el-upload
+                  ref="invoiceUploadRef"
                   class="upload-box"
                   drag
                   :auto-upload="false"
                   :limit="1"
+                  :on-exceed="(files: any) => handleExceed('invoice', invoiceUploadRef, files)"
                   :on-change="(f: any) => handleFileChange('invoice', f)"
+                  :on-remove="() => handleRemove('invoice')"
                   accept=".pdf,.jpg,.jpeg,.png"
                 >
                   <el-icon class="upload-icon"><UploadFilled /></el-icon>
@@ -183,7 +190,15 @@
         <el-card shadow="never">
           <template #header>
             <div class="card-header">
-              <span class="card-title">匹配历史</span>
+              <div>
+                <span class="card-title">匹配历史</span>
+                <span v-if="sessionId" class="session-info">
+                  当前会话已匹配 {{ matchCount }}/{{ MAX_MATCHES }} 次
+                </span>
+                <span v-else class="session-info">
+                  显示所有会话的匹配记录
+                </span>
+              </div>
               <el-button text type="primary" @click="fetchHistory">
                 <el-icon><Refresh /></el-icon>
                 刷新
@@ -341,7 +356,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onActivated } from 'vue'
+import { ref, reactive, computed, onMounted, onActivated, watch, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled, Download, Refresh, Delete, Document } from '@element-plus/icons-vue'
 import {
@@ -355,10 +371,20 @@ import {
 } from '@/api/match'
 import { saveMessageApi } from '@/api/message'
 import { createSessionApi } from '@/api/session'
+import { useChatStore } from '@/stores/chat'
 import { exportMarkdownToPdf } from '@/utils/pdf'
+
+const route = useRoute()
+const router = useRouter()
+const chatStore = useChatStore()
 
 const activeTab = ref('upload')
 const matching = ref(false)
+
+// Upload refs
+const contractUploadRef = ref()
+const poUploadRef = ref()
+const invoiceUploadRef = ref()
 
 // Upload
 const files = reactive<{ contract: File | null; po: File | null; invoice: File | null }>({
@@ -392,6 +418,29 @@ async function downloadCurrentReport() {
 
 function handleFileChange(type: 'contract' | 'po' | 'invoice', file: any) {
   files[type] = file.raw
+}
+
+function handleExceed(type: 'contract' | 'po' | 'invoice', uploadRef: any, newFiles: any) {
+  // 超出限制时（替换文件）：清除旧文件，添加新文件
+  const upload = uploadRef?.$el?.querySelector?.('.el-upload')?.__vue__ || uploadRef
+  if (uploadRef?.clearFiles) {
+    uploadRef.clearFiles()
+  }
+  files[type] = null
+  // 延迟添加新文件，确保旧文件已清除
+  nextTick(() => {
+    const rawFile = Array.isArray(newFiles) ? newFiles[0] : newFiles
+    if (rawFile) {
+      files[type] = rawFile.raw || rawFile
+      if (uploadRef?.handleStart) {
+        uploadRef.handleStart(rawFile)
+      }
+    }
+  })
+}
+
+function handleRemove(type: 'contract' | 'po' | 'invoice') {
+  files[type] = null
 }
 
 const sessionId = ref('')
@@ -446,7 +495,17 @@ async function doMatch() {
     ElMessage.success('匹配完成')
     fetchHistory()
   } catch (err: any) {
-    ElMessage.error(err.message || '匹配失败')
+    const msg = err.message || '匹配失败'
+    // 包含换行或多行内容的消息用弹窗展示，否则用 toast
+    if (msg.includes('\n') || msg.length > 50) {
+      ElMessageBox.alert(msg.replace(/\n/g, '<br/>'), '匹配失败', {
+        type: 'error',
+        confirmButtonText: '我知道了',
+        dangerouslyUseHTMLString: true,
+      })
+    } else {
+      ElMessage.error(msg)
+    }
   } finally {
     matching.value = false
   }
@@ -462,7 +521,8 @@ const historyTotal = ref(0)
 async function fetchHistory() {
   historyLoading.value = true
   try {
-    const res = await getMatchHistoryApi(historyPage.value, historyPageSize)
+    // 如果有 sessionId，只加载该session的匹配历史
+    const res = await getMatchHistoryApi(historyPage.value, historyPageSize, sessionId.value || undefined)
     historyItems.value = res.items
     historyTotal.value = res.total
   } catch (err: any) {
@@ -483,6 +543,12 @@ async function handleDelete(batchNo: string) {
 
     await deleteMatchApi(batchNo)
     ElMessage.success('删除成功')
+    // 更新匹配次数
+    if (matchCount.value > 0) matchCount.value--
+    // 如果当前页删除后为空且不是第一页，回退一页
+    if (historyItems.value.length === 1 && historyPage.value > 1) {
+      historyPage.value--
+    }
     fetchHistory()
   } catch (err: any) {
     if (err !== 'cancel') {
@@ -605,8 +671,38 @@ function formatDateTime(dt: string): string {
   return new Date(dt).toLocaleString('zh-CN')
 }
 
-onMounted(() => {
-  fetchHistory()
+onMounted(async () => {
+  // 从 AI 对话跳转过来，携带 session_id
+  const querySessionId = route.query.session_id as string
+  if (querySessionId) {
+    sessionId.value = querySessionId
+    chatStore.currentSessionId = querySessionId
+    // 清除 query 参数避免刷新重复执行
+    router.replace({ path: '/match' })
+  } else if (chatStore.currentSessionId) {
+    // 从左侧会话列表选择的session
+    sessionId.value = chatStore.currentSessionId
+  }
+  // 加载历史记录
+  await fetchHistory()
+  // 统计当前session的匹配次数
+  if (sessionId.value) {
+    matchCount.value = historyItems.value.filter(item => item.session_id === sessionId.value).length
+  }
+})
+
+// 监听左侧会话列表的选择变化
+watch(() => chatStore.currentSessionId, async (newSessionId) => {
+  if (newSessionId && newSessionId !== sessionId.value) {
+    sessionId.value = newSessionId
+    await fetchHistory()
+    matchCount.value = historyItems.value.filter(item => item.session_id === newSessionId).length
+  } else if (!newSessionId) {
+    // 切换到无session状态，加载所有历史
+    sessionId.value = ''
+    await fetchHistory()
+    matchCount.value = 0
+  }
 })
 
 // 页面激活时刷新历史记录（从其他页面切换回来时）
@@ -661,6 +757,12 @@ onActivated(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.session-info {
+  font-size: 12px;
+  color: #6b7280;
+  margin-left: 12px;
 }
 
 .upload-grid {

@@ -1,6 +1,6 @@
 # backend/api/v1/match.py
 
-from fastapi import APIRouter, UploadFile, File, Depends
+from fastapi import APIRouter, UploadFile, File, Form, Depends
 from fastapi.responses import JSONResponse
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +19,7 @@ async def match_upload(
     contract_file: UploadFile = File(..., description="合同文件（pdf/jpg/png）"),
     po_file: UploadFile = File(..., description="采购订单文件（pdf/jpg/png）"),
     invoice_file: UploadFile = File(..., description="发票文件（pdf/jpg/png）"),
-    session_id: str = None,
+    session_id: str = Form(None, description="会话ID（可选）"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -65,18 +65,30 @@ async def match_upload(
                 "overall_score": result["overall_score"],
                 "discrepancy_count": result["discrepancy_count"],
                 "report_url": result["report_url"],
+                "detailed_report": result.get("detailed_report", ""),
                 "suggested_actions": result.get("suggested_actions", []),
             },
         }
 
     except ValueError as e:
         await db.rollback()
+        error_msg = str(e)
+        # 文件类型验证失败使用不同错误码，便于前端区分展示
+        if "文件类型验证失败" in error_msg or "不属于合同" in error_msg or "缺少以下类型的文件" in error_msg:
+            logger.warning(f"三单匹配文件类型验证失败: {e}")
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "code": "4002",
+                    "message": error_msg,
+                },
+            )
         logger.warning(f"三单匹配业务限制: {e}")
         return JSONResponse(
             status_code=400,
             content={
                 "code": "4001",
-                "message": str(e),
+                "message": error_msg,
             },
         )
     except Exception as e:
@@ -95,17 +107,24 @@ async def match_upload(
 async def match_history(
     page: int = 1,
     page_size: int = 20,
+    session_id: str = None,
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取用户的匹配历史列表"""
 
     repo = MatchBatchRepo(db)
-    batches = await repo.list_by_user(
-        user_id=int(current_user["user_id"]),
-        limit=page_size,
-        offset=(page - 1) * page_size,
-    )
+
+    if session_id:
+        # 按 session_id 获取匹配历史
+        batches = await repo.list_by_session_id(session_id)
+    else:
+        # 获取用户所有匹配历史
+        batches = await repo.list_by_user(
+            user_id=int(current_user["user_id"]),
+            limit=page_size,
+            offset=(page - 1) * page_size,
+        )
 
     items = []
     for b in batches:
@@ -210,23 +229,18 @@ async def match_delete(
         return JSONResponse(status_code=403, content={"code": "4003", "message": "无权访问"})
 
     try:
-        # 删除 MinIO 文件
+        # 删除 MinIO 文件夹（match_sessions/session_id/batch_no/）
         from backend.core.minio_client import minio_client
 
-        # 删除三份源文件
-        for file_path in [batch.po_file_path, batch.receipt_file_path, batch.invoice_file_path]:
-            if file_path:
-                try:
-                    minio_client.delete(file_path)
-                except Exception as e:
-                    logger.warning(f"删除文件失败: {file_path}, {e}")
+        # 构建批次文件夹路径
+        session_folder = batch.session_id or "anonymous"
+        batch_folder = f"match_sessions/{session_folder}/{batch_no}/"
 
-        # 删除报告文件
-        if batch.report_file_path:
-            try:
-                minio_client.delete(batch.report_file_path)
-            except Exception as e:
-                logger.warning(f"删除报告失败: {batch.report_file_path}, {e}")
+        try:
+            deleted_count = minio_client.delete_folder(batch_folder)
+            logger.info(f"已删除 MinIO 文件夹: {batch_folder} ({deleted_count} 个文件)")
+        except Exception as e:
+            logger.warning(f"删除 MinIO 文件夹失败: {batch_folder}, {e}")
 
         # 删除数据库记录（级联删除 document 和 discrepancy）
         await batch_repo.delete(batch.id)

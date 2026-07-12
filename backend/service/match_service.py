@@ -86,17 +86,20 @@ class MatchService:
         logger.info(f"创建匹配批次: {batch_no}, session: {session_id}")
 
         try:
-            # 2. 上传文件到 MinIO（按 session_id 建立文件夹，保留原文件名）
+            # 2. 上传文件到 MinIO（match_sessions/session_id/batch_no/）
             await batch_repo.update_status(batch.id, MatchStatus.PARSING.value)
 
-            # 使用 session_id 作为文件夹，方便删除时整个删除
-            folder_id = session_id or batch_no
+            # 存储路径：match_sessions/{session_id}/{batch_no}/
+            session_folder = session_id or "anonymous"
+
+            # 2.1 先识别并验证文件类型
+            files = await self._identify_and_validate_files(files)
 
             for doc_type in self.DOC_TYPES:
                 if doc_type in files:
                     file_bytes, filename = files[doc_type]
-                    # 使用 session_id/原文件名 作为 MinIO 对象名
-                    object_path = f"match_sessions/{folder_id}/{filename}"
+                    # 使用 session_id/batch_no/原文件名 作为 MinIO 对象名
+                    object_path = f"match_sessions/{session_folder}/{batch_no}/{filename}"
 
                     minio_client.upload(object_path, file_bytes, self._get_content_type(self._get_ext(filename)))
 
@@ -133,10 +136,8 @@ class MatchService:
                         doc_date=fields.get(self._get_date_field(doc_type), ""),
                         supplier_name=fields.get("supplier_name", ""),
                         buyer_name=fields.get("buyer_name", ""),
-                        total_amount=float(fields.get("total_amount", 0) or 0),
-                        total_quantity=float(
-                            fields.get("total_quantity", 0) or 0
-                        ),
+                        total_amount=self._parse_amount(fields.get("total_amount")),
+                        total_quantity=self._safe_float(fields, "total_quantity", "quantity"),
                         items_json=fields.get("items", []),
                     )
                     await doc_repo.create(doc)
@@ -193,9 +194,9 @@ class MatchService:
                 invoice_info=invoice,  # 发票信息
             )
 
-            # 上传报告到 MinIO（使用同一个 session_id 文件夹）
+            # 上传报告到 MinIO（match_sessions/session_id/batch_no/report.html）
             report_ext = os.path.splitext(report_path)[1]
-            report_object = f"match_sessions/{folder_id}/report_{batch_no}{report_ext}"
+            report_object = f"match_sessions/{session_folder}/{batch_no}/report{report_ext}"
             with open(report_path, "rb") as f:
                 content_type = "application/pdf" if report_ext == ".pdf" else "text/html"
                 minio_client.upload(report_object, f.read(), content_type)
@@ -207,7 +208,7 @@ class MatchService:
 
             await db.flush()
 
-            logger.info(f"批次 {batch_no} 匹配完成: {batch.match_level} ({batch.overall_score:.1%})")
+            logger.info(f"批次 {batch_no} 匹配完成: {batch.match_level} ({float(batch.overall_score or 0):.1%})")
 
             return {
                 "batch_no": batch_no,
@@ -224,7 +225,8 @@ class MatchService:
             }
 
         except Exception as e:
-            logger.error(f"批次 {batch_no} 处理失败: {e}")
+            import traceback
+            logger.error(f"批次 {batch_no} 处理失败: {e}\n{traceback.format_exc()}")
             batch.status = MatchStatus.FAILED
             batch.error_message = str(e)
             await db.flush()
@@ -270,6 +272,147 @@ class MatchService:
         await db.flush()
         logger.info(f"已删除 session {session_id} 的 {count} 条匹配记录")
         return count
+
+    # ── 文件类型识别与验证 ─────────────────────────────────
+
+    async def _identify_and_validate_files(
+        self,
+        files: Dict[str, tuple],  # {"contract": (bytes, filename), ...}
+    ) -> Dict[str, tuple]:
+        """识别并验证三份文件的类型
+
+        逻辑：
+        1. 对每份文件调用 VLM 识别文档类型
+        2. 如果三份文件都能识别为 contract/purchase_order/invoice（只是顺序不对）→ 自动重映射
+        3. 如果有文件不属于三单范围（unknown）或存在重复类型 → 抛出 ValueError
+
+        Args:
+            files: 原始 files dict，key 为用户上传时的槽位名
+
+        Returns:
+            重映射后的 files dict，key 为正确的 doc_type
+
+        Raises:
+            ValueError: 文件类型验证失败时
+        """
+        # 按用户上传槽位顺序记录文件信息
+        slot_names = {"contract": "合同", "purchase_order": "采购订单", "invoice": "发票"}
+        slot_order = ["contract", "purchase_order", "invoice"]
+
+        # 收集要识别的文件（保持顺序）
+        files_to_identify = []
+        for slot in slot_order:
+            if slot in files:
+                file_bytes, filename = files[slot]
+                files_to_identify.append((slot, filename, file_bytes))
+
+        if len(files_to_identify) != 3:
+            raise ValueError("必须上传三份文件")
+
+        # 将文件写入临时文件供 VLM 识别
+        import tempfile
+        temp_files = []
+        for slot, filename, file_bytes in files_to_identify:
+            ext = self._get_ext(filename)
+            tmp_fd, tmp_path = tempfile.mkstemp(suffix=ext)
+            os.close(tmp_fd)
+            with open(tmp_path, "wb") as f:
+                f.write(file_bytes)
+            temp_files.append((slot, filename, file_bytes, tmp_path))
+
+        try:
+            # 并发识别三份文件的类型
+            import asyncio
+            identify_tasks = []
+            for slot, filename, file_bytes, tmp_path in temp_files:
+                identify_tasks.append(vlm_client.identify_document_type(tmp_path))
+
+            identify_results = await asyncio.gather(*identify_tasks, return_exceptions=True)
+
+            # 解析识别结果
+            identified = []  # [(slot, filename, file_bytes, identified_type, confidence, reason)]
+            for i, (slot, filename, file_bytes, tmp_path) in enumerate(temp_files):
+                result = identify_results[i]
+                if isinstance(result, Exception):
+                    logger.warning(f"[类型识别] 文件 {filename} 识别异常: {result}")
+                    identified.append((slot, filename, file_bytes, "unknown", 0, str(result)))
+                else:
+                    identified.append((
+                        slot, filename, file_bytes,
+                        result["doc_type"], result["confidence"], result["reason"],
+                    ))
+
+            # 检查识别结果
+            found_types = set()
+            type_mapping = {}  # doc_type -> (slot, filename, file_bytes)
+            errors = []
+
+            for slot, filename, file_bytes, doc_type, confidence, reason in identified:
+                slot_label = slot_names.get(slot, slot)
+                logger.info(
+                    f"[类型识别] 槽位[{slot_label}] 文件:{filename} → "
+                    f"识别为:{doc_type} (置信度:{confidence:.0%}) 依据:{reason}"
+                )
+
+                if doc_type == "unknown":
+                    type_label_map = {
+                        "contract": "合同", "purchase_order": "采购订单", "invoice": "发票",
+                    }
+                    errors.append(
+                        f"您上传的「{slot_label}」文件（{filename}）"
+                        f"不属于合同/采购订单/发票，识别结果为未知类型"
+                        f"（{reason}）"
+                    )
+                elif doc_type in found_types:
+                    errors.append(
+                        f"您上传的「{slot_label}」文件（{filename}）"
+                        f"识别为{slot_names.get(doc_type, doc_type)}，"
+                        f"但该类型已有其他文件匹配"
+                    )
+                else:
+                    found_types.add(doc_type)
+                    type_mapping[doc_type] = (slot, filename, file_bytes)
+
+            # 如果有错误，抛出
+            if errors:
+                error_detail = "文件类型验证失败：\n" + "\n".join(f"• {e}" for e in errors)
+                raise ValueError(error_detail)
+
+            # 检查是否三种类型都齐全
+            required_types = {"contract", "purchase_order", "invoice"}
+            missing_types = required_types - found_types
+            if missing_types:
+                missing_labels = [slot_names.get(t, t) for t in missing_types]
+                raise ValueError(f"缺少以下类型的文件：{', '.join(missing_labels)}")
+
+            # 检查是否需要重映射
+            remapped = {}
+            need_remap = False
+            for doc_type in slot_order:
+                orig_slot, filename, file_bytes = type_mapping[doc_type]
+                remapped[doc_type] = (file_bytes, filename)
+                if orig_slot != doc_type:
+                    need_remap = True
+
+            if need_remap:
+                remap_details = []
+                for doc_type in slot_order:
+                    orig_slot, filename, _ = type_mapping[doc_type]
+                    if orig_slot != doc_type:
+                        remap_details.append(
+                            f"{filename}: {slot_names[orig_slot]} → {slot_names[doc_type]}"
+                        )
+                logger.info(f"[类型识别] 文件自动重映射: {'; '.join(remap_details)}")
+
+            return remapped
+
+        finally:
+            # 清理临时文件
+            for _, _, _, tmp_path in temp_files:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     # ── 比对引擎（合同-订单-发票模式）────────────────────────
 
@@ -322,7 +465,7 @@ class MatchService:
         qty_exceeded = []
         for item in po_items:
             item_name = item.get("item_name") or item.get("name", "")
-            item_qty = float(item.get("quantity", 0) or 0)
+            item_qty = self._parse_amount(item.get("quantity"))
             contract_limit = contract_qty_map.get(item_name, 0)
             if contract_limit > 0 and item_qty > contract_limit:
                 qty_exceeded.append({
@@ -477,6 +620,7 @@ class MatchService:
         lines.append("# 三单匹配报告")
         lines.append("")
         lines.append(f"## 匹配结果：{status_icon} {match_level}")
+        overall_score = self._parse_amount(overall_score)
         lines.append(f"- **综合得分**：{overall_score:.1%}")
         lines.append(f"- **差异等级**：{severity}")
         lines.append(f"- **差异数量**：{len(discrepancies)}项")
@@ -491,19 +635,19 @@ class MatchService:
         contract_no = contract.get("contract_no", "-")
         contract_date = contract.get("contract_start_date", "-")
         contract_supplier = contract.get("supplier_name", "-")
-        contract_amount = contract.get("total_amount", 0)
+        contract_amount = self._parse_amount(contract.get("total_amount"))
         lines.append(f"| 合同 | {contract_no} | {contract_date} | {contract_supplier} | ¥{contract_amount:,.2f} |")
 
         po_no = po.get("order_no", "-")
         po_date = po.get("order_date", "-")
         po_supplier = po.get("supplier_name", "-")
-        po_amount = po.get("total_amount", 0)
+        po_amount = self._parse_amount(po.get("total_amount"))
         lines.append(f"| 采购订单 | {po_no} | {po_date} | {po_supplier} | ¥{po_amount:,.2f} |")
 
         inv_no = invoice.get("invoice_no", "-")
         inv_date = invoice.get("invoice_date", "-")
         inv_supplier = invoice.get("seller_name") or invoice.get("supplier_name", "-")
-        inv_amount = invoice.get("total_amount", 0)
+        inv_amount = self._parse_amount(invoice.get("total_amount"))
         lines.append(f"| 发票 | {inv_no} | {inv_date} | {inv_supplier} | ¥{inv_amount:,.2f} |")
         lines.append("")
 
@@ -558,7 +702,8 @@ class MatchService:
                             item = issue.get("item", "")
                             source = issue.get("source", "")
                             if "deviation" in issue:
-                                lines.append(f"  - {item}（{source}）：偏差 {issue['deviation']:.1%}")
+                                deviation = self._parse_amount(issue.get("deviation"))
+                                lines.append(f"  - {item}（{source}）：偏差 {deviation:.1%}")
                             elif "po_qty" in issue:
                                 lines.append(f"  - {item}：PO数量 {issue['po_qty']}，合同上限 {issue.get('contract_limit', '-')}")
 
@@ -618,7 +763,7 @@ class MatchService:
         # 检查PO单价
         for item in po.get("items", []):
             item_name = item.get("item_name") or item.get("name", "")
-            po_price = float(item.get("unit_price", 0) or 0)
+            po_price = self._parse_amount(item.get("unit_price"))
             contract_price = contract_price_map.get(item_name, 0)
 
             if contract_price > 0 and po_price > contract_price:
@@ -634,7 +779,7 @@ class MatchService:
         # 检查发票单价
         for item in invoice.get("items", []):
             item_name = item.get("item_name") or item.get("name", "")
-            inv_price = float(item.get("unit_price", 0) or 0)
+            inv_price = self._parse_amount(item.get("unit_price"))
             contract_price = contract_price_map.get(item_name, 0)
 
             if contract_price > 0 and inv_price > contract_price:
@@ -655,7 +800,7 @@ class MatchService:
         price_map = {}
         for item in items:
             name = item.get("item_name") or item.get("name", "")
-            price = float(item.get("unit_price") or item.get("contract_price", 0) or 0)
+            price = MatchService._parse_amount(item.get("unit_price") or item.get("contract_price"))
             if name and price > 0:
                 price_map[name] = price
         return price_map
@@ -666,7 +811,7 @@ class MatchService:
         qty_map = {}
         for item in items:
             name = item.get("item_name") or item.get("name", "")
-            qty = float(item.get("quantity") or item.get("contract_qty", 0) or 0)
+            qty = MatchService._parse_amount(item.get("quantity") or item.get("contract_qty"))
             if name and qty > 0:
                 qty_map[name] = qty
         return qty_map
@@ -677,9 +822,29 @@ class MatchService:
             val = data.get(key)
             if val is not None:
                 try:
+                    # 处理带逗号、货币符号的字符串，如 "1,234.56" "¥1234.56"
+                    if isinstance(val, str):
+                        val = val.replace(",", "").replace("¥", "").replace("$", "").replace("￥", "").strip()
+                        if not val:
+                            continue
                     return float(val)
                 except (ValueError, TypeError):
                     continue
+        return 0.0
+
+    @staticmethod
+    def _parse_amount(val) -> float:
+        """安全解析金额值，处理带逗号/货币符号的字符串"""
+        if val is None:
+            return 0.0
+        if isinstance(val, (int, float)):
+            return float(val)
+        if isinstance(val, str):
+            val = val.replace(",", "").replace("¥", "").replace("$", "").replace("￥", "").strip()
+            try:
+                return float(val) if val else 0.0
+            except (ValueError, TypeError):
+                return 0.0
         return 0.0
 
     @staticmethod

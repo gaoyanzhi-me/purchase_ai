@@ -3,6 +3,7 @@ import api from './index'
 export interface MatchBatchItem {
   id: number
   batch_no: string
+  session_id?: string
   status: string
   match_level: string
   overall_score: number
@@ -59,8 +60,12 @@ export interface MatchUploadResult {
   suggested_actions: string[]
 }
 
-export function getMatchHistoryApi(page = 1, pageSize = 20): Promise<MatchHistoryResponse> {
-  return api.get('/match/history', { params: { page, page_size: pageSize } })
+export function getMatchHistoryApi(page = 1, pageSize = 20, sessionId?: string): Promise<MatchHistoryResponse> {
+  const params: any = { page, page_size: pageSize }
+  if (sessionId) {
+    params.session_id = sessionId
+  }
+  return api.get('/match/history', { params })
 }
 
 export function getMatchDetailApi(batchNo: string): Promise<MatchDetailResponse> {
