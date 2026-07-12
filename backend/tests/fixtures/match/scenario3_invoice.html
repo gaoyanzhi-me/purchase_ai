@@ -1,0 +1,100 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body { font-family: SimSun, serif; font-size: 12px; margin: 20px; }
+            h1 { text-align: center; font-size: 18px; margin-bottom: 5px; }
+            .header { display: flex; justify-content: space-between; margin-bottom: 15px; }
+            .header-info { line-height: 1.8; }
+            table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+            th, td { border: 1px solid #000; padding: 6px 8px; font-size: 11px; }
+            th { background-color: #f0f0f0; font-weight: bold; }
+            .summary { margin-top: 15px; text-align: right; line-height: 2; }
+            .invoice-header { background-color: #fff3cd; padding: 10px; margin-bottom: 15px; border: 1px solid #ffc107; }
+            .contract-ref { background-color: #e3f2fd; padding: 8px; margin-bottom: 15px; border: 1px solid #2196f3; }
+        </style>
+    </head>
+    <body>
+        <h1>增 值 税 专 用 发 票</h1>
+
+        <div class="invoice-header">
+            <p><strong>发票代码：</strong>3200241100</p>
+            <p><strong>发票号码：</strong>INV-2026-7777</p>
+            <p><strong>开票日期：</strong>2026年04月25日</p>
+        </div>
+
+        <div class="contract-ref">
+            <p><strong>关联合同：</strong>HT-2026-0003</p>
+            <p><strong>关联订单：</strong>PO-2026-7777</p>
+        </div>
+
+        <div class="header">
+            <div class="header-info">
+                <p><strong>购买方：</strong>星辰采购有限公司</p>
+                <p><strong>纳税人识别号：</strong>91320000MA1XXXXX</p>
+            </div>
+            <div class="header-info">
+                <p><strong>销售方：</strong>华强电子科技有限公司</p>
+                <p><strong>纳税人识别号：</strong>91320000MA2XXXXX</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>序号</th>
+                    <th>物料编码</th>
+                    <th>货物名称</th>
+                    <th>规格型号</th>
+                    <th>单位</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>金额</th>
+                </tr>
+            </thead>
+            <tbody>
+                
+        <tr>
+            <td>1</td>
+            <td>MAT-E-001</td>
+            <td>高性能服务器 Dell R750</td>
+            <td>2U机架式/双路Xeon/256GB内存</td>
+            <td>台</td>
+            <td style="text-align:right">60</td>
+            <td style="text-align:right">¥45,000.00</td>
+            <td style="text-align:right">¥2,700,000.00</td>
+        </tr>
+        <tr>
+            <td>2</td>
+            <td>MAT-E-002</td>
+            <td>企业级固态硬盘 Samsung PM9A3</td>
+            <td>3.84TB NVMe U.2</td>
+            <td>块</td>
+            <td style="text-align:right">60</td>
+            <td style="text-align:right">¥2,800.00</td>
+            <td style="text-align:right">¥168,000.00</td>
+        </tr>
+        <tr>
+            <td>3</td>
+            <td>MAT-E-003</td>
+            <td>万兆光纤交换机 Huawei CE6850</td>
+            <td>48口万兆+6口40G</td>
+            <td>台</td>
+            <td style="text-align:right">60</td>
+            <td style="text-align:right">¥32,000.00</td>
+            <td style="text-align:right">¥1,920,000.00</td>
+        </tr>
+            </tbody>
+        </table>
+
+        <div class="summary">
+            <p><strong>金额合计：</strong>¥4,788,000.00</p>
+            <p><strong>税率：</strong>13%</p>
+            <p><strong>税额：</strong>¥622,440.00</p>
+            <p><strong>价税合计：</strong>¥5,410,440.00</p>
+        </div>
+    </body>
+    </html>
+    

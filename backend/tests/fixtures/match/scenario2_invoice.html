@@ -1,0 +1,100 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body { font-family: SimSun, serif; font-size: 12px; margin: 20px; }
+            h1 { text-align: center; font-size: 18px; margin-bottom: 5px; }
+            .header { display: flex; justify-content: space-between; margin-bottom: 15px; }
+            .header-info { line-height: 1.8; }
+            table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+            th, td { border: 1px solid #000; padding: 6px 8px; font-size: 11px; }
+            th { background-color: #f0f0f0; font-weight: bold; }
+            .summary { margin-top: 15px; text-align: right; line-height: 2; }
+            .invoice-header { background-color: #fff3cd; padding: 10px; margin-bottom: 15px; border: 1px solid #ffc107; }
+            .contract-ref { background-color: #e3f2fd; padding: 8px; margin-bottom: 15px; border: 1px solid #2196f3; }
+        </style>
+    </head>
+    <body>
+        <h1>增 值 税 专 用 发 票</h1>
+
+        <div class="invoice-header">
+            <p><strong>发票代码：</strong>3200241100</p>
+            <p><strong>发票号码：</strong>INV-2026-9999</p>
+            <p><strong>开票日期：</strong>2026年06月05日</p>
+        </div>
+
+        <div class="contract-ref">
+            <p><strong>关联合同：</strong>HT-2026-0002</p>
+            <p><strong>关联订单：</strong>PO-2026-9999</p>
+        </div>
+
+        <div class="header">
+            <div class="header-info">
+                <p><strong>购买方：</strong>星辰采购有限公司</p>
+                <p><strong>纳税人识别号：</strong>91320000MA1XXXXX</p>
+            </div>
+            <div class="header-info">
+                <p><strong>销售方：</strong>北京清华同方配件公司</p>
+                <p><strong>纳税人识别号：</strong>91320000MA2XXXXX</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>序号</th>
+                    <th>物料编码</th>
+                    <th>货物名称</th>
+                    <th>规格型号</th>
+                    <th>单位</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>金额</th>
+                </tr>
+            </thead>
+            <tbody>
+                
+        <tr>
+            <td>1</td>
+            <td>MAT-P-001</td>
+            <td>激光打印机 HP LaserJet Pro M404dn</td>
+            <td>黑白/自动双面/网络打印</td>
+            <td>台</td>
+            <td style="text-align:right">20</td>
+            <td style="text-align:right">¥3,780.00</td>
+            <td style="text-align:right">¥75,600.00</td>
+        </tr>
+        <tr>
+            <td>2</td>
+            <td>MAT-P-002</td>
+            <td>彩色喷墨打印机 Epson L6290</td>
+            <td>墨仓式/复印扫描传真/WiFi</td>
+            <td>台</td>
+            <td style="text-align:right">20</td>
+            <td style="text-align:right">¥2,376.00</td>
+            <td style="text-align:right">¥47,520.00</td>
+        </tr>
+        <tr>
+            <td>3</td>
+            <td>MAT-P-003</td>
+            <td>针式打印机 Epson LQ-630KII</td>
+            <td>80列/平推式/票据打印</td>
+            <td>台</td>
+            <td style="text-align:right">20</td>
+            <td style="text-align:right">¥1,944.00</td>
+            <td style="text-align:right">¥38,880.00</td>
+        </tr>
+            </tbody>
+        </table>
+
+        <div class="summary">
+            <p><strong>金额合计：</strong>¥162,000.00</p>
+            <p><strong>税率：</strong>13%</p>
+            <p><strong>税额：</strong>¥21,060.00</p>
+            <p><strong>价税合计：</strong>¥183,060.00</p>
+        </div>
+    </body>
+    </html>
+    

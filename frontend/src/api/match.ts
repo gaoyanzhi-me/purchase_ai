@@ -66,13 +66,13 @@ export function getMatchDetailApi(batchNo: string): Promise<MatchDetailResponse>
 }
 
 export function uploadMatchFilesApi(
+  contractFile: File,
   poFile: File,
-  receiptFile: File,
   invoiceFile: File
 ): Promise<MatchUploadResult> {
   const formData = new FormData()
+  formData.append('contract_file', contractFile)
   formData.append('po_file', poFile)
-  formData.append('receipt_file', receiptFile)
   formData.append('invoice_file', invoiceFile)
 
   return api.post('/match/upload', formData, {

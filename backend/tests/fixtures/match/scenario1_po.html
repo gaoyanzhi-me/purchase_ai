@@ -1,0 +1,106 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body { font-family: SimSun, serif; font-size: 12px; margin: 20px; }
+            h1 { text-align: center; font-size: 18px; margin-bottom: 5px; }
+            .header { display: flex; justify-content: space-between; margin-bottom: 15px; }
+            .header-info { line-height: 1.8; }
+            table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+            th, td { border: 1px solid #000; padding: 6px 8px; font-size: 11px; }
+            th { background-color: #f0f0f0; font-weight: bold; }
+            .summary { margin-top: 15px; text-align: right; line-height: 2; }
+            .footer { margin-top: 30px; display: flex; justify-content: space-between; }
+            .stamp { border: 1px dashed #999; padding: 20px; text-align: center; width: 120px; }
+            .contract-ref { background-color: #e8f5e9; padding: 8px; margin-bottom: 15px; border: 1px solid #4caf50; }
+        </style>
+    </head>
+    <body>
+        <h1>采 购 订 单</h1>
+
+        <div class="contract-ref">
+            <p><strong>关联合同：</strong>HT-2026-0001</p>
+        </div>
+
+        <div class="header">
+            <div class="header-info">
+                <p><strong>订单编号：</strong>PO-2026-8888</p>
+                <p><strong>供应商：</strong>华强电子科技有限公司</p>
+                <p><strong>采购方：</strong>星辰采购有限公司</p>
+            </div>
+            <div class="header-info">
+                <p><strong>订单日期：</strong>2026年06月01日</p>
+                <p><strong>期望交货：</strong>2026年06月16日</p>
+                <p><strong>付款方式：</strong>月结30天</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>序号</th>
+                    <th>物料编码</th>
+                    <th>物料名称</th>
+                    <th>规格型号</th>
+                    <th>单位</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>金额</th>
+                </tr>
+            </thead>
+            <tbody>
+                
+        <tr>
+            <td>1</td>
+            <td>MAT-E-001</td>
+            <td>高性能服务器 Dell R750</td>
+            <td>2U机架式/双路Xeon/256GB内存</td>
+            <td>台</td>
+            <td style="text-align:right">10</td>
+            <td style="text-align:right">¥45,000.00</td>
+            <td style="text-align:right">¥450,000.00</td>
+        </tr>
+        <tr>
+            <td>2</td>
+            <td>MAT-E-002</td>
+            <td>企业级固态硬盘 Samsung PM9A3</td>
+            <td>3.84TB NVMe U.2</td>
+            <td>块</td>
+            <td style="text-align:right">10</td>
+            <td style="text-align:right">¥2,800.00</td>
+            <td style="text-align:right">¥28,000.00</td>
+        </tr>
+        <tr>
+            <td>3</td>
+            <td>MAT-E-003</td>
+            <td>万兆光纤交换机 Huawei CE6850</td>
+            <td>48口万兆+6口40G</td>
+            <td>台</td>
+            <td style="text-align:right">10</td>
+            <td style="text-align:right">¥32,000.00</td>
+            <td style="text-align:right">¥320,000.00</td>
+        </tr>
+            </tbody>
+        </table>
+
+        <div class="summary">
+            <p><strong>合计金额：</strong>¥798,000.00</p>
+            <p><strong>税额（13%）：</strong>¥103,740.00</p>
+            <p><strong>价税合计：</strong>¥901,740.00</p>
+        </div>
+
+        <div class="footer">
+            <div class="stamp">
+                <p>采购方盖章</p>
+                <br><br>
+            </div>
+            <div class="stamp">
+                <p>供应商确认</p>
+                <br><br>
+            </div>
+        </div>
+    </body>
+    </html>
+    

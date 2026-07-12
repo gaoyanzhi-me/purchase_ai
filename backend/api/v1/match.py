@@ -16,15 +16,15 @@ router = APIRouter(prefix="/match", tags=["三单匹配"])
 
 @router.post("/upload")
 async def match_upload(
+    contract_file: UploadFile = File(..., description="合同文件（pdf/jpg/png）"),
     po_file: UploadFile = File(..., description="采购订单文件（pdf/jpg/png）"),
-    receipt_file: UploadFile = File(..., description="入库单文件（pdf/jpg/png）"),
     invoice_file: UploadFile = File(..., description="发票文件（pdf/jpg/png）"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """三单匹配 — 上传三份文件并执行匹配
 
-    接受三份非结构化文件（采购订单 + 入库单 + 发票），
+    接受三份非结构化文件（合同 + 采购订单 + 发票），
     视觉模型提取字段 → 四维比对 → DB 持久化 → PDF 报告。
 
     Returns:
@@ -33,8 +33,8 @@ async def match_upload(
     # 读取三份文件
     files = {}
     for field, doc_type, file_obj in [
+        ("contract_file", "contract", contract_file),
         ("po_file", "purchase_order", po_file),
-        ("receipt_file", "receipt", receipt_file),
         ("invoice_file", "invoice", invoice_file),
     ]:
         content = await file_obj.read()
@@ -63,12 +63,7 @@ async def match_upload(
                 "overall_score": result["overall_score"],
                 "discrepancy_count": result["discrepancy_count"],
                 "report_url": result["report_url"],
-                "suggested_actions": [
-                    a for a in [
-                        "[严重] 数量不匹配" if result.get("po_fields", {}).get("total_quantity") != result.get("invoice_fields", {}).get("total_quantity") else "",
-                        "[严重] 金额不匹配" if result.get("po_fields", {}).get("total_amount") != result.get("invoice_fields", {}).get("total_amount") else "",
-                    ] if a
-                ],
+                "suggested_actions": result.get("suggested_actions", []),
             },
         }
 

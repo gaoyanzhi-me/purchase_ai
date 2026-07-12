@@ -71,7 +71,7 @@ class PDFReportGenerator:
         """生成三单匹配差异报告 PDF
 
         Returns:
-            生成的 PDF 文件路径
+            生成的报告文件路径（PDF 或 HTML）
         """
         html = self._build_html(
             match_result, discrepancies, suggested_actions,
@@ -80,24 +80,24 @@ class PDFReportGenerator:
 
         # 生成文件名
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"three_way_match_report_{timestamp}.pdf"
+        filename = f"three_way_match_report_{timestamp}"
         filepath = os.path.join(settings.upload_dir, filename)
 
-        # 使用 weasyprint 渲染 PDF
+        # 尝试使用 weasyprint 渲染 PDF
         try:
-            from weasyprint import HTML
-            HTML(string=html).write_pdf(filepath)
-            logger.info(f"PDF 报告已生成: {filepath}")
-        except ImportError:
+            from weasyprint import HTML as WeasyprintHTML
+            pdf_path = filepath + ".pdf"
+            WeasyprintHTML(string=html).write_pdf(pdf_path)
+            logger.info(f"PDF 报告已生成: {pdf_path}")
+            return pdf_path
+        except (ImportError, OSError) as e:
             # 回退：保存 HTML
-            logger.warning("weasyprint 未安装，保存为 HTML 文件")
-            html_path = filepath.replace(".pdf", ".html")
+            logger.warning(f"weasyprint 不可用 ({e.__class__.__name__})，保存为 HTML 文件")
+            html_path = filepath + ".html"
             with open(html_path, "w", encoding="utf-8") as f:
                 f.write(html)
             logger.info(f"HTML 报告已保存: {html_path}")
-            filepath = html_path
-
-        return filepath
+            return html_path
 
     def _build_html(
         self,
@@ -149,20 +149,22 @@ class PDFReportGenerator:
         html_parts.append("<h2>三方数据概览</h2>")
         html_parts.append("<table><tr><th>数据来源</th><th>编号</th><th>日期</th><th>总金额</th><th>总数量</th></tr>")
 
+        # po_info 实际是 contract_info
         if po_info:
             html_parts.append(
-                f"<tr><td>采购订单</td>"
-                f"<td>{po_info.get('order_no', '-')}</td>"
-                f"<td>{po_info.get('order_date', '-')}</td>"
+                f"<tr><td>合同</td>"
+                f"<td>{po_info.get('contract_no', '-')}</td>"
+                f"<td>{po_info.get('contract_start_date', '-')}</td>"
                 f"<td>¥{po_info.get('total_amount', 0):,.2f}</td>"
                 f"<td>{po_info.get('total_quantity', 0)}</td></tr>"
             )
 
+        # receipt_info 实际是 po_info
         if receipt_info:
             html_parts.append(
-                f"<tr><td>入库单</td>"
-                f"<td>{receipt_info.get('receipt_no', '-')}</td>"
-                f"<td>{receipt_info.get('receipt_date', '-')}</td>"
+                f"<tr><td>采购订单</td>"
+                f"<td>{receipt_info.get('order_no', '-')}</td>"
+                f"<td>{receipt_info.get('order_date', '-')}</td>"
                 f"<td>¥{receipt_info.get('total_amount', 0):,.2f}</td>"
                 f"<td>{receipt_info.get('total_quantity', 0)}</td></tr>"
             )
@@ -180,12 +182,12 @@ class PDFReportGenerator:
 
         # 各维度评分
         dim_names = {
-            "quantity": "数量比对",
-            "amount": "金额比对",
-            "items": "物料比对",
-            "dates": "日期比对",
+            "price": "价格匹配",
+            "quantity": "数量匹配",
+            "items": "物料匹配",
+            "dates": "日期匹配",
         }
-        weights = {"quantity": 0.30, "amount": 0.30, "items": 0.25, "dates": 0.15}
+        weights = {"price": 0.35, "quantity": 0.25, "items": 0.25, "dates": 0.15}
 
         html_parts.append("<h2>各维度评分</h2>")
         html_parts.append(

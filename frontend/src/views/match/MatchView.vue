@@ -12,7 +12,7 @@
           </svg>
           三单匹配
         </h2>
-        <p>上传采购订单、入库单、发票，AI 自动提取字段并完成四维比对</p>
+        <p>上传合同、采购订单、发票，AI 自动提取字段并完成四维比对</p>
       </div>
     </div>
 
@@ -25,6 +25,24 @@
               <span class="card-title">上传三份单据</span>
             </template>
             <div class="upload-grid">
+              <div class="upload-item">
+                <div class="upload-label">合同</div>
+                <el-upload
+                  ref="contractUploadRef"
+                  class="upload-box"
+                  drag
+                  :auto-upload="false"
+                  :limit="1"
+                  :on-change="(f: any) => handleFileChange('contract', f)"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                >
+                  <el-icon class="upload-icon"><UploadFilled /></el-icon>
+                  <div class="upload-text">
+                    <span v-if="files.contract">{{ files.contract.name }}</span>
+                    <span v-else>拖拽或点击上传合同</span>
+                  </div>
+                </el-upload>
+              </div>
               <div class="upload-item">
                 <div class="upload-label">采购订单</div>
                 <el-upload
@@ -40,23 +58,6 @@
                   <div class="upload-text">
                     <span v-if="files.po">{{ files.po.name }}</span>
                     <span v-else>拖拽或点击上传采购订单</span>
-                  </div>
-                </el-upload>
-              </div>
-              <div class="upload-item">
-                <div class="upload-label">入库单</div>
-                <el-upload
-                  class="upload-box"
-                  drag
-                  :auto-upload="false"
-                  :limit="1"
-                  :on-change="(f: any) => handleFileChange('receipt', f)"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                >
-                  <el-icon class="upload-icon"><UploadFilled /></el-icon>
-                  <div class="upload-text">
-                    <span v-if="files.receipt">{{ files.receipt.name }}</span>
-                    <span v-else>拖拽或点击上传入库单</span>
                   </div>
                 </el-upload>
               </div>
@@ -268,24 +269,24 @@ const activeTab = ref('upload')
 const matching = ref(false)
 
 // Upload
-const files = reactive<{ po: File | null; receipt: File | null; invoice: File | null }>({
-  po: null, receipt: null, invoice: null,
+const files = reactive<{ contract: File | null; po: File | null; invoice: File | null }>({
+  contract: null, po: null, invoice: null,
 })
 
 const matchResult = ref<MatchUploadResult | null>(null)
 
-const canMatch = computed(() => files.po && files.receipt && files.invoice)
+const canMatch = computed(() => files.contract && files.po && files.invoice)
 
-function handleFileChange(type: 'po' | 'receipt' | 'invoice', file: any) {
+function handleFileChange(type: 'contract' | 'po' | 'invoice', file: any) {
   files[type] = file.raw
 }
 
 async function doMatch() {
-  if (!files.po || !files.receipt || !files.invoice) return
+  if (!files.contract || !files.po || !files.invoice) return
   matching.value = true
   matchResult.value = null
   try {
-    const result = await uploadMatchFilesApi(files.po, files.receipt, files.invoice)
+    const result = await uploadMatchFilesApi(files.contract, files.po, files.invoice)
     matchResult.value = result
     ElMessage.success('匹配完成')
   } catch (err: any) {

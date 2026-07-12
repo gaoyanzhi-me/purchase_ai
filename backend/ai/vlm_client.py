@@ -17,12 +17,13 @@ class VLMClient:
     """视觉多模态客户端 — 文件字段提取
 
     通过 OpenAI Compatible API 调用视觉语言模型（VLM），
-    从发票、入库单、采购订单的图片/PDF 中提取结构化字段。
+    从合同、采购订单、发票的图片/PDF 中提取结构化字段。
 
     支持本地文件路径和 MinIO 对象路径（自动下载到临时文件）。
     """
 
     DOC_TYPES = {
+        "contract": "合同",
         "invoice": "发票",
         "receipt": "入库单",
         "purchase_order": "采购订单",
@@ -147,6 +148,20 @@ class VLMClient:
     def _get_extraction_prompt(self, doc_type: str) -> str:
         """获取文档提取的 System Prompt"""
         prompts = {
+            "contract": (
+                "你是一个专业的合同信息提取助手。请从合同图片中提取以下字段，"
+                "返回 JSON 格式：\n"
+                "- contract_no: 合同编号\n"
+                "- contract_start_date: 合同开始日期（YYYY-MM-DD）\n"
+                "- contract_end_date: 合同结束日期（YYYY-MM-DD）\n"
+                "- supplier_name: 供应商名称（乙方）\n"
+                "- buyer_name: 采购方名称（甲方）\n"
+                "- items: 物料明细列表，每项含 {name: 名称, spec: 规格, "
+                "unit: 单位, unit_price: 合同单价, quantity: 合同数量上限}\n"
+                "- total_amount: 合同预估总金额\n"
+                "- payment_terms: 付款方式\n"
+                "如果某个字段无法识别，请填 null 或空字符串。"
+            ),
             "invoice": (
                 "你是一个专业的发票信息提取助手。请从发票图片中提取以下字段，"
                 "返回 JSON 格式：\n"

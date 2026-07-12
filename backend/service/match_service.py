@@ -1,7 +1,8 @@
 # backend/service/match_service.py
 
 import os
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
+from datetime import datetime
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +17,7 @@ from backend.utils.pdf_generator import pdf_generator
 
 
 class MatchService:
-    """三单匹配编排服务
+    """三单匹配编排服务（合同-订单-发票模式）
 
     流程：
     1. 上传三份文件到 MinIO（按批次 ID 分文件夹）
@@ -27,15 +28,26 @@ class MatchService:
     6. 返回批次结果
     """
 
-    DOC_TYPES = ["purchase_order", "receipt", "invoice"]
-    DOC_LABELS = {"purchase_order": "采购订单", "receipt": "入库单", "invoice": "发票"}
-    MATCH_WEIGHTS = {"quantity": 0.30, "amount": 0.30, "items": 0.25, "dates": 0.15}
-    DOC_LABELS = {"purchase_order": "采购订单", "receipt": "入库单", "invoice": "发票"}
+    # 三单类型：合同、采购订单、发票
+    DOC_TYPES = ["contract", "purchase_order", "invoice"]
+    DOC_LABELS = {
+        "contract": "合同",
+        "purchase_order": "采购订单",
+        "invoice": "发票",
+    }
+
+    # 匹配维度权重
+    MATCH_WEIGHTS = {
+        "price": 0.35,      # 价格匹配：PO/发票单价 vs 合同单价
+        "quantity": 0.25,    # 数量匹配：PO数量 vs 发票数量，是否在合同范围内
+        "items": 0.25,       # 物料匹配：PO/发票物料是否在合同清单内
+        "dates": 0.15,       # 日期匹配：PO/发票日期是否在合同期内
+    }
 
     async def execute_batch(
         self,
         db: AsyncSession,
-        files: Dict[str, tuple],  # {"purchase_order": (bytes, filename), ...}
+        files: Dict[str, tuple],  # {"contract": (bytes, filename), ...}
         user_id: int,
     ) -> Dict[str, Any]:
         """执行完整的匹配批次流程
@@ -119,15 +131,15 @@ class MatchService:
 
             await db.flush()
 
-            # 4. 四维比对引擎
+            # 4. 四维比对引擎（合同-订单-发票模式）
             await batch_repo.update_status(batch.id, MatchStatus.COMPARING.value)
 
+            contract = docs_parsed.get("contract", {})
             po = docs_parsed.get("purchase_order", {})
-            receipt = docs_parsed.get("receipt", {})
             invoice = docs_parsed.get("invoice", {})
 
             match_result, discrepancies, suggested_actions = self._compare(
-                po, receipt, invoice,
+                contract, po, invoice,
             )
 
             # 保存差异记录
@@ -136,7 +148,7 @@ class MatchService:
                     batch_id=batch.id,
                     dimension=d.get("dimension", ""),
                     severity=d.get("severity", "warning"),
-                    description=str(d.get("tolerance", "") or d),
+                    description=str(d.get("detail", "") or d),
                     detail=d,
                 )
                 await disc_repo.create(disc)
@@ -153,9 +165,9 @@ class MatchService:
                 match_result=match_result,
                 discrepancies=discrepancies,
                 suggested_actions=suggested_actions,
-                po_info=po,
-                receipt_info=receipt,
-                invoice_info=invoice,
+                po_info=contract,      # 合同信息
+                receipt_info=po,       # 订单信息
+                invoice_info=invoice,  # 发票信息
             )
 
             # 上传 PDF 到 MinIO
@@ -179,8 +191,8 @@ class MatchService:
                 "overall_score": batch.overall_score,
                 "discrepancy_count": len(discrepancies),
                 "report_url": batch.report_file_url,
+                "contract_fields": contract,
                 "po_fields": po,
-                "receipt_fields": receipt,
                 "invoice_fields": invoice,
             }
 
@@ -191,95 +203,164 @@ class MatchService:
             await db.flush()
             raise
 
-    # ── 比对引擎 ─────────────────────────────────────────────
+    # ── 比对引擎（合同-订单-发票模式）────────────────────────
 
     def _compare(
         self,
+        contract: Dict[str, Any],
         po: Dict[str, Any],
-        receipt: Dict[str, Any],
         invoice: Dict[str, Any],
     ) -> tuple:
-        """四维比对引擎（与 Graph 引擎同逻辑）"""
+        """四维比对引擎（合同-订单-发票模式）
+
+        匹配维度：
+        1. 价格匹配：PO/发票单价 vs 合同单价
+        2. 数量匹配：PO数量 vs 发票数量，是否在合同范围内
+        3. 物料匹配：PO/发票物料是否在合同清单内
+        4. 日期匹配：PO/发票日期是否在合同期内
+        """
         discrepancies: List[Dict[str, Any]] = []
         dim_results: Dict[str, Any] = {}
 
-        # 数量
-        po_qty = self._safe_float(po, "total_quantity", "quantity")
-        rec_qty = self._safe_float(receipt, "total_quantity", "quantity")
-        inv_qty = self._safe_float(invoice, "total_quantity", "quantity")
-        qty_diff = max(self._ratio_diff(po_qty, rec_qty), self._ratio_diff(rec_qty, inv_qty))
-        if qty_diff <= 0.05:
-            dim_results["quantity"] = {"status": "ok", "score": 1.0}
-        elif qty_diff <= 0.10:
-            dim_results["quantity"] = {"status": "warning", "score": 0.7}
+        # ── 维度1：价格匹配 ──
+        # 检查PO单价和发票单价是否超过合同约定价格
+        price_issues = self._check_price_compliance(contract, po, invoice)
+        if not price_issues:
+            dim_results["price"] = {"status": "ok", "score": 1.0}
+        else:
+            max_deviation = max(p.get("deviation", 0) for p in price_issues)
+            if max_deviation <= 0.05:  # 偏差5%以内
+                dim_results["price"] = {"status": "warning", "score": 0.6}
+            else:
+                dim_results["price"] = {"status": "critical", "score": 0.0}
             discrepancies.append({
-                "dimension": "数量", "severity": "warning",
-                "po_qty": po_qty, "receipt_qty": rec_qty, "invoice_qty": inv_qty,
-                "tolerance": f"{qty_diff:.1%}",
+                "dimension": "价格",
+                "severity": dim_results["price"]["status"],
+                "issues": price_issues,
+                "detail": f"存在{len(price_issues)}项价格超出合同约定",
             })
+
+        # ── 维度2：数量匹配 ──
+        # 检查PO数量和发票数量是否一致，是否在合同范围内
+        contract_qty_map = self._get_item_qty_map(contract.get("items", []))
+        po_qty = self._safe_float(po, "total_quantity", "quantity")
+        inv_qty = self._safe_float(invoice, "total_quantity", "quantity")
+
+        # PO数量 vs 发票数量
+        qty_diff = self._ratio_diff(po_qty, inv_qty)
+
+        # 检查是否超过合同上限
+        po_items = po.get("items", [])
+        qty_exceeded = []
+        for item in po_items:
+            item_name = item.get("item_name") or item.get("name", "")
+            item_qty = float(item.get("quantity", 0) or 0)
+            contract_limit = contract_qty_map.get(item_name, 0)
+            if contract_limit > 0 and item_qty > contract_limit:
+                qty_exceeded.append({
+                    "item": item_name,
+                    "po_qty": item_qty,
+                    "contract_limit": contract_limit,
+                    "excess": item_qty - contract_limit,
+                })
+
+        if qty_diff <= 0.05 and not qty_exceeded:
+            dim_results["quantity"] = {"status": "ok", "score": 1.0}
+        elif qty_diff <= 0.10 or qty_exceeded:
+            dim_results["quantity"] = {"status": "warning", "score": 0.6}
+            if qty_diff > 0.05:
+                discrepancies.append({
+                    "dimension": "数量",
+                    "severity": "warning",
+                    "po_qty": po_qty,
+                    "invoice_qty": inv_qty,
+                    "detail": f"PO与发票数量差异{qty_diff:.1%}",
+                })
+            if qty_exceeded:
+                discrepancies.append({
+                    "dimension": "数量",
+                    "severity": "warning",
+                    "exceeded_items": qty_exceeded,
+                    "detail": f"存在{len(qty_exceeded)}项超过合同数量上限",
+                })
         else:
             dim_results["quantity"] = {"status": "critical", "score": 0.0}
             discrepancies.append({
-                "dimension": "数量", "severity": "critical",
-                "po_qty": po_qty, "receipt_qty": rec_qty, "invoice_qty": inv_qty,
-                "tolerance": f"{qty_diff:.1%}",
+                "dimension": "数量",
+                "severity": "critical",
+                "po_qty": po_qty,
+                "invoice_qty": inv_qty,
+                "detail": f"PO与发票数量差异{qty_diff:.1%}，超过10%阈值",
             })
 
-        # 金额
-        po_amt = self._safe_float(po, "total_amount")
-        rec_amt = self._safe_float(receipt, "total_amount")
-        inv_amt = self._safe_float(invoice, "total_amount", "amount")
-        amt_diff = max(self._ratio_diff(po_amt, rec_amt), self._ratio_diff(rec_amt, inv_amt))
-        if amt_diff <= 0.01 and abs(po_amt - rec_amt) <= 100:
-            dim_results["amount"] = {"status": "ok", "score": 1.0}
-        elif amt_diff <= 0.05:
-            dim_results["amount"] = {"status": "warning", "score": 0.6}
-        else:
-            dim_results["amount"] = {"status": "critical", "score": 0.0}
-        if amt_diff > 0.01:
-            discrepancies.append({
-                "dimension": "金额", "severity": dim_results["amount"]["status"],
-                "po_amount": po_amt, "receipt_amount": rec_amt, "invoice_amount": inv_amt,
-                "tolerance": f"{amt_diff:.1%}",
-            })
+        # ── 维度3：物料匹配 ──
+        # 检查PO和发票的物料是否都在合同清单内
+        contract_items = self._extract_item_codes(contract.get("items", []))
+        po_items_set = self._extract_item_codes(po.get("items", []))
+        inv_items_set = self._extract_item_codes(invoice.get("items", []))
 
-        # 物料
-        po_codes = self._extract_item_codes(po.get("items", []))
-        rec_codes = self._extract_item_codes(receipt.get("items", []))
-        inv_codes = self._extract_item_codes(invoice.get("items", []))
-        if po_codes and rec_codes and inv_codes:
-            if po_codes == rec_codes == inv_codes:
+        if contract_items:
+            po_extra = po_items_set - contract_items
+            inv_extra = inv_items_set - contract_items
+
+            if not po_extra and not inv_extra:
                 dim_results["items"] = {"status": "ok", "score": 1.0}
             else:
                 dim_results["items"] = {"status": "critical", "score": 0.0}
-                discrepancies.append({
-                    "dimension": "物料", "severity": "critical",
-                    "missing_in_receipt": list(po_codes - rec_codes),
-                    "missing_in_invoice": list(rec_codes - inv_codes),
-                })
+                if po_extra:
+                    discrepancies.append({
+                        "dimension": "物料",
+                        "severity": "critical",
+                        "extra_items": list(po_extra),
+                        "detail": f"订单包含{len(po_extra)}项合同外物料",
+                    })
+                if inv_extra:
+                    discrepancies.append({
+                        "dimension": "物料",
+                        "severity": "critical",
+                        "extra_items": list(inv_extra),
+                        "detail": f"发票包含{len(inv_extra)}项合同外物料",
+                    })
         else:
             dim_results["items"] = {"status": "ok", "score": 1.0}
 
-        # 日期
+        # ── 维度4：日期匹配 ──
+        # 检查PO日期和发票日期是否在合同期内
+        contract_start = self._safe_str(contract, "contract_start_date", "start_date")
+        contract_end = self._safe_str(contract, "contract_end_date", "end_date")
         po_dt = self._safe_str(po, "order_date", "date")
-        rec_dt = self._safe_str(receipt, "receipt_date", "date")
         inv_dt = self._safe_str(invoice, "invoice_date", "date")
-        issues = []
-        if po_dt and rec_dt and rec_dt < po_dt:
-            issues.append("入库日期早于PO日期")
-        if rec_dt and inv_dt and inv_dt < rec_dt:
-            issues.append("发票日期早于入库日期")
-        if issues:
+
+        date_issues = []
+        if contract_start and contract_end:
+            if po_dt and po_dt < contract_start:
+                date_issues.append("订单日期早于合同开始日期")
+            if po_dt and po_dt > contract_end:
+                date_issues.append("订单日期晚于合同结束日期")
+            if inv_dt and inv_dt < contract_start:
+                date_issues.append("发票日期早于合同开始日期")
+            if inv_dt and inv_dt > contract_end:
+                date_issues.append("发票日期晚于合同结束日期")
+
+        if po_dt and inv_dt and inv_dt < po_dt:
+            date_issues.append("发票日期早于订单日期")
+
+        if not date_issues:
+            dim_results["dates"] = {"status": "ok", "score": 1.0}
+        else:
             dim_results["dates"] = {"status": "warning", "score": 0.5}
             discrepancies.append({
-                "dimension": "日期", "severity": "warning",
-                "po_date": po_dt, "receipt_date": rec_dt, "invoice_date": inv_dt,
-                "issues": issues,
+                "dimension": "日期",
+                "severity": "warning",
+                "contract_start": contract_start,
+                "contract_end": contract_end,
+                "po_date": po_dt,
+                "invoice_date": inv_dt,
+                "issues": date_issues,
+                "detail": "；".join(date_issues),
             })
-        else:
-            dim_results["dates"] = {"status": "ok", "score": 1.0}
 
-        # 总分
+        # ── 计算总分 ──
         overall = sum(dim_results[d]["score"] * w for d, w in self.MATCH_WEIGHTS.items())
         if overall >= 0.95:
             match_level, severity = "完全匹配", "OK"
@@ -290,14 +371,15 @@ class MatchService:
         else:
             match_level, severity = "严重差异", "Critical"
 
+        # ── 生成建议 ──
         actions = []
         for d in discrepancies:
             if d.get("severity") == "critical":
-                actions.append(f"[严重] {d['dimension']}不匹配，需人工审核")
+                actions.append(f"[严重] {d['dimension']}不合规，需人工审核")
             elif d.get("severity") == "warning":
                 actions.append(f"[警告] {d['dimension']}偏差超阈值，建议复核")
         if not actions:
-            actions.append("三方数据一致，可正常流转")
+            actions.append("三单数据一致，可正常流转")
 
         return (
             {"overall_score": round(overall, 4), "match_level": match_level, "severity": severity, "dimensions": dim_results},
@@ -306,6 +388,75 @@ class MatchService:
         )
 
     # ── 工具方法 ─────────────────────────────────────────────
+
+    def _check_price_compliance(
+        self,
+        contract: Dict[str, Any],
+        po: Dict[str, Any],
+        invoice: Dict[str, Any],
+    ) -> List[Dict[str, Any]]:
+        """检查价格合规性：PO/发票单价是否超过合同约定"""
+        issues = []
+        contract_price_map = self._get_item_price_map(contract.get("items", []))
+
+        if not contract_price_map:
+            return issues
+
+        # 检查PO单价
+        for item in po.get("items", []):
+            item_name = item.get("item_name") or item.get("name", "")
+            po_price = float(item.get("unit_price", 0) or 0)
+            contract_price = contract_price_map.get(item_name, 0)
+
+            if contract_price > 0 and po_price > contract_price:
+                deviation = (po_price - contract_price) / contract_price
+                issues.append({
+                    "item": item_name,
+                    "po_price": po_price,
+                    "contract_price": contract_price,
+                    "deviation": deviation,
+                    "source": "采购订单",
+                })
+
+        # 检查发票单价
+        for item in invoice.get("items", []):
+            item_name = item.get("item_name") or item.get("name", "")
+            inv_price = float(item.get("unit_price", 0) or 0)
+            contract_price = contract_price_map.get(item_name, 0)
+
+            if contract_price > 0 and inv_price > contract_price:
+                deviation = (inv_price - contract_price) / contract_price
+                issues.append({
+                    "item": item_name,
+                    "invoice_price": inv_price,
+                    "contract_price": contract_price,
+                    "deviation": deviation,
+                    "source": "发票",
+                })
+
+        return issues
+
+    @staticmethod
+    def _get_item_price_map(items: list) -> Dict[str, float]:
+        """获取物料单价映射 {item_name: unit_price}"""
+        price_map = {}
+        for item in items:
+            name = item.get("item_name") or item.get("name", "")
+            price = float(item.get("unit_price") or item.get("contract_price", 0) or 0)
+            if name and price > 0:
+                price_map[name] = price
+        return price_map
+
+    @staticmethod
+    def _get_item_qty_map(items: list) -> Dict[str, float]:
+        """获取物料数量映射 {item_name: quantity}"""
+        qty_map = {}
+        for item in items:
+            name = item.get("item_name") or item.get("name", "")
+            qty = float(item.get("quantity") or item.get("contract_qty", 0) or 0)
+            if name and qty > 0:
+                qty_map[name] = qty
+        return qty_map
 
     @staticmethod
     def _safe_float(data: Dict[str, Any], *keys: str) -> float:
@@ -359,11 +510,19 @@ class MatchService:
 
     @staticmethod
     def _get_no_field(doc_type: str) -> str:
-        return {"purchase_order": "order_no", "receipt": "receipt_no", "invoice": "invoice_no"}.get(doc_type, "")
+        return {
+            "contract": "contract_no",
+            "purchase_order": "order_no",
+            "invoice": "invoice_no",
+        }.get(doc_type, "")
 
     @staticmethod
     def _get_date_field(doc_type: str) -> str:
-        return {"purchase_order": "order_date", "receipt": "receipt_date", "invoice": "invoice_date"}.get(doc_type, "")
+        return {
+            "contract": "contract_start_date",
+            "purchase_order": "order_date",
+            "invoice": "invoice_date",
+        }.get(doc_type, "")
 
 
 # 全局单例
