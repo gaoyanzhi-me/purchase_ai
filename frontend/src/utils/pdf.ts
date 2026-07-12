@@ -14,38 +14,117 @@ const MARGIN_BOTTOM = 25 // 底部留更多空间给页脚
 const CONTENT_WIDTH = A4_WIDTH - MARGIN_LEFT - MARGIN_RIGHT
 const CONTENT_HEIGHT = A4_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM
 
-/**
- * 添加页脚（页码 + 生成时间）
- */
-function addPageFooter(pdf: jsPDF, pageNum: number, totalPages: number): void {
-  const pageWidth = pdf.internal.pageSize.getWidth()
+// 渲染容器宽度（像素），对应 PDF 内容宽度 CONTENT_WIDTH (mm)
+const RENDER_WIDTH_PX = 800
+// 每页最大像素高度（对应 CONTENT_HEIGHT mm）
+const MAX_PAGE_HEIGHT_PX = (CONTENT_HEIGHT * RENDER_WIDTH_PX) / CONTENT_WIDTH
 
-  // 设置页脚样式
+/**
+ * 添加页脚（居中显示数字页码）
+ * 注意：jsPDF 默认 Helvetica 字体不支持中文，中文会显示为乱码，
+ * 因此页脚只使用纯数字页码。
+ */
+function addPageFooter(pdf: jsPDF, pageNum: number): void {
+  const pageWidth = pdf.internal.pageSize.getWidth()
   pdf.setFontSize(9)
   pdf.setTextColor(150, 150, 150)
-
-  // 分隔线
-  pdf.setDrawColor(200, 200, 200)
-  pdf.line(MARGIN_LEFT, A4_HEIGHT - 18, A4_WIDTH - MARGIN_RIGHT, A4_HEIGHT - 18)
-
-  // 左侧：生成信息
-  pdf.text(
-    '采购智能 AI Agent 平台自动生成',
-    MARGIN_LEFT,
-    A4_HEIGHT - 12
-  )
-
-  // 右侧：页码
-  pdf.text(
-    `第 ${pageNum} 页 / 共 ${totalPages} 页`,
-    A4_WIDTH - MARGIN_RIGHT,
-    A4_HEIGHT - 12,
-    { align: 'right' }
-  )
+  // 只居中显示数字页码
+  pdf.text(String(pageNum), pageWidth / 2, A4_HEIGHT - 12, { align: 'center' })
 }
 
 /**
- * 将 HTML 元素导出为 PDF（改进版，支持页码和更好的分页）
+ * 创建单页内容容器
+ */
+function createPageDiv(): HTMLElement {
+  const div = document.createElement('div')
+  div.style.padding = '40px'
+  div.style.fontFamily = 'Microsoft YaHei, SimHei, sans-serif'
+  div.style.background = '#fff'
+  return div
+}
+
+/**
+ * 创建标题元素
+ */
+function createTitleEl(title: string): HTMLElement {
+  const titleEl = document.createElement('h1')
+  titleEl.textContent = title
+  titleEl.style.fontSize = '24px'
+  titleEl.style.color = '#1a1a2e'
+  titleEl.style.borderBottom = '2px solid #1a1a2e'
+  titleEl.style.paddingBottom = '10px'
+  titleEl.style.marginBottom = '20px'
+  return titleEl
+}
+
+/**
+ * 将一个 DOM 元素渲染为 PDF 页面。
+ * - 内容不超过一页：直接添加图片
+ * - 内容超过一页（超大元素）：使用 canvas 裁剪自动分页
+ * 返回渲染完成后的 PDF 页码。
+ */
+async function renderElementToPdf(
+  pdf: jsPDF,
+  element: HTMLElement,
+  currentPdfPage: number
+): Promise<number> {
+  const canvas = await html2canvas(element, {
+    scale: 2, // 提高清晰度
+    useCORS: true,
+    logging: false,
+    backgroundColor: '#ffffff',
+  })
+
+  const imgWidth = CONTENT_WIDTH
+  const imgHeight = (canvas.height * imgWidth) / canvas.width
+
+  if (imgHeight <= CONTENT_HEIGHT) {
+    // 内容不超过一页，直接添加
+    if (currentPdfPage > 0) pdf.addPage()
+    const imgData = canvas.toDataURL('image/png')
+    pdf.addImage(imgData, 'PNG', MARGIN_LEFT, MARGIN_TOP, imgWidth, imgHeight)
+    addPageFooter(pdf, currentPdfPage + 1)
+    return currentPdfPage + 1
+  }
+
+  // 内容超过一页（超大元素），使用 canvas 裁剪分页
+  const totalPages = Math.max(1, Math.ceil(imgHeight / CONTENT_HEIGHT))
+  const pageHeightPx = Math.ceil((CONTENT_HEIGHT * canvas.width) / imgWidth)
+  let pageNum = currentPdfPage
+
+  for (let page = 0; page < totalPages; page++) {
+    if (pageNum > 0) pdf.addPage()
+
+    const srcY = page * pageHeightPx
+    const srcHeight = Math.min(pageHeightPx, canvas.height - srcY)
+
+    // 创建临时 canvas 裁剪当前页区域
+    const pageCanvas = document.createElement('canvas')
+    pageCanvas.width = canvas.width
+    pageCanvas.height = srcHeight
+    const ctx = pageCanvas.getContext('2d')!
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height)
+    ctx.drawImage(
+      canvas,
+      0, srcY, canvas.width, srcHeight,
+      0, 0, canvas.width, srcHeight
+    )
+
+    const pageImgData = pageCanvas.toDataURL('image/png')
+    const pageImgHeight = (srcHeight * imgWidth) / canvas.width
+    pdf.addImage(pageImgData, 'PNG', MARGIN_LEFT, MARGIN_TOP, imgWidth, pageImgHeight)
+    pageNum++
+    addPageFooter(pdf, pageNum)
+  }
+
+  return pageNum
+}
+
+/**
+ * 将 HTML 元素导出为 PDF。
+ * 使用按元素分页：逐个添加内容元素到页面容器，用 offsetHeight 测量实际高度，
+ * 超出页面高度时自动换页，避免在文字行中间截断。
  * @param element - 要导出的 HTML 元素
  * @param filename - PDF 文件名
  * @param title - PDF 标题
@@ -55,73 +134,59 @@ export async function exportToPdf(
   filename: string = 'report.pdf',
   title: string = '报告'
 ): Promise<void> {
-  // 创建临时容器，用于渲染
+  // 渲染容器（离屏，不可见）
   const container = document.createElement('div')
   container.style.position = 'absolute'
   container.style.left = '-9999px'
   container.style.top = '0'
-  container.style.width = '800px' // 固定宽度，确保排版一致
+  container.style.width = `${RENDER_WIDTH_PX}px`
   container.style.background = '#fff'
-  container.style.padding = '40px'
-  container.style.fontFamily = 'Microsoft YaHei, SimHei, sans-serif'
-
-  // 添加标题
-  const titleEl = document.createElement('h1')
-  titleEl.textContent = title
-  titleEl.style.fontSize = '24px'
-  titleEl.style.color = '#1a1a2e'
-  titleEl.style.borderBottom = '2px solid #1a1a2e'
-  titleEl.style.paddingBottom = '10px'
-  titleEl.style.marginBottom = '20px'
-  container.appendChild(titleEl)
-
-  // 复制内容
-  const content = element.cloneNode(true) as HTMLElement
-  container.appendChild(content)
-
   document.body.appendChild(container)
 
   try {
-    // 使用 html2canvas 将 HTML 转为图片
-    const canvas = await html2canvas(container, {
-      scale: 2, // 提高清晰度
-      useCORS: true,
-      logging: false,
-      backgroundColor: '#ffffff',
-    })
-
-    // 计算图片在PDF中的尺寸
-    const imgWidth = CONTENT_WIDTH
-    const imgHeight = (canvas.height * imgWidth) / canvas.width
-    const imgData = canvas.toDataURL('image/png')
-
-    // 计算总页数
-    const totalPages = Math.ceil(imgHeight / CONTENT_HEIGHT)
-
-    // 创建 PDF
     const pdf = new jsPDF('p', 'mm', 'a4')
+    let pdfPageNum = 0
 
-    // 渲染每一页
-    for (let page = 0; page < totalPages; page++) {
-      if (page > 0) {
-        pdf.addPage()
+    // 创建第一页内容容器并添加标题
+    let pageDiv = createPageDiv()
+    container.appendChild(pageDiv)
+    pageDiv.appendChild(createTitleEl(title))
+
+    // 获取内容的子节点
+    const contentClone = element.cloneNode(true) as HTMLElement
+    const contentWrapper =
+      (contentClone.firstElementChild as HTMLElement) || contentClone
+    const childNodes = Array.from(contentWrapper.childNodes)
+
+    for (const node of childNodes) {
+      // 跳过空白文本节点
+      if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) continue
+
+      // 尝试添加节点到当前页
+      const nodeClone = node.cloneNode(true)
+      pageDiv.appendChild(nodeClone)
+
+      // 检查是否超出页面高度（当前页有多个节点时才考虑换页）
+      if (pageDiv.offsetHeight > MAX_PAGE_HEIGHT_PX && pageDiv.childNodes.length > 1) {
+        // 超出高度，移除刚添加的节点
+        pageDiv.removeChild(nodeClone)
+
+        // 渲染当前页为 PDF
+        pdfPageNum = await renderElementToPdf(pdf, pageDiv, pdfPageNum)
+
+        // 新建一页
+        container.removeChild(pageDiv)
+        pageDiv = createPageDiv()
+        container.appendChild(pageDiv)
+
+        // 将节点添加到新页
+        pageDiv.appendChild(nodeClone)
       }
+    }
 
-      // 计算当前页要显示的图片Y偏移
-      const yOffset = -(page * CONTENT_HEIGHT)
-
-      // 添加图片（通过裁剪实现分页效果）
-      pdf.addImage(
-        imgData,
-        'PNG',
-        MARGIN_LEFT,
-        MARGIN_TOP + yOffset,
-        imgWidth,
-        imgHeight
-      )
-
-      // 添加页脚
-      addPageFooter(pdf, page + 1, totalPages)
+    // 渲染最后一页
+    if (pageDiv.childNodes.length > 0) {
+      pdfPageNum = await renderElementToPdf(pdf, pageDiv, pdfPageNum)
     }
 
     // 下载 PDF
@@ -146,7 +211,7 @@ export async function exportToPdfWithPageBreaks(
   container.style.position = 'absolute'
   container.style.left = '-9999px'
   container.style.top = '0'
-  container.style.width = '800px'
+  container.style.width = `${RENDER_WIDTH_PX}px`
   container.style.background = '#fff'
   container.style.fontFamily = 'Microsoft YaHei, SimHei, sans-serif'
 
@@ -159,23 +224,15 @@ export async function exportToPdfWithPageBreaks(
     // 创建PDF
     const pdf = new jsPDF('p', 'mm', 'a4')
     let currentPage = 1
-    let currentY = MARGIN_TOP
     let pageContainer = document.createElement('div')
     pageContainer.style.padding = '20px'
     container.appendChild(pageContainer)
 
     // 添加标题到第一页
-    const titleEl = document.createElement('h1')
-    titleEl.textContent = title
-    titleEl.style.fontSize = '24px'
-    titleEl.style.color = '#1a1a2e'
-    titleEl.style.borderBottom = '2px solid #1a1a2e'
-    titleEl.style.paddingBottom = '10px'
-    titleEl.style.marginBottom = '20px'
-    pageContainer.appendChild(titleEl)
+    pageContainer.appendChild(createTitleEl(title))
 
     // 估算每页可容纳的高度（像素）
-    const pixelsPerMm = 800 / CONTENT_WIDTH // 800px 宽度对应 CONTENT_WIDTH mm
+    const pixelsPerMm = RENDER_WIDTH_PX / CONTENT_WIDTH
     const maxPageHeightPx = CONTENT_HEIGHT * pixelsPerMm
 
     let estimatedHeight = 60 // 标题高度
@@ -199,7 +256,7 @@ export async function exportToPdfWithPageBreaks(
         const imgHeight = (canvas.height * imgWidth) / canvas.width
 
         pdf.addImage(imgData, 'PNG', MARGIN_LEFT, MARGIN_TOP, imgWidth, imgHeight)
-        addPageFooter(pdf, currentPage, currentPage) // 总页数稍后更新
+        addPageFooter(pdf, currentPage)
 
         // 创建新页
         currentPage++
@@ -228,18 +285,8 @@ export async function exportToPdfWithPageBreaks(
       const imgWidth = CONTENT_WIDTH
       const imgHeight = (canvas.height * imgWidth) / canvas.width
 
-      if (currentPage > 1) {
-        // 已经有页面了，当前页已经addPage
-      }
       pdf.addImage(imgData, 'PNG', MARGIN_LEFT, MARGIN_TOP, imgWidth, imgHeight)
-      addPageFooter(pdf, currentPage, currentPage)
-    }
-
-    // 更新所有页面的总页数（重新添加页脚）
-    const totalPages = currentPage
-    if (totalPages > 1) {
-      // 注意：jsPDF无法直接修改已添加的内容，这里简化处理
-      // 实际总页数在最后一页显示即可
+      addPageFooter(pdf, currentPage)
     }
 
     pdf.save(filename)
@@ -286,17 +333,39 @@ export async function exportMarkdownToPdf(
 ): Promise<void> {
   // 简单的 Markdown 转 HTML
   let html = markdown
-    // 表格处理（先处理表格，避免被其他规则干扰）
-    .replace(/^\|(.+)\|$/gm, (match) => {
-      if (match.includes('---')) return ''
-      const cells = match.split('|').filter(Boolean).map(c => {
-        const cell = c.trim()
-        return `<td style="border:1px solid #e5e7eb;padding:8px;font-size:13px;">${cell}</td>`
-      }).join('')
-      return `<tr>${cells}</tr>`
+    // 表格处理（整体匹配表格块，正确区分表头和数据行）
+    .replace(/((?:^\|.*\|\s*$\n?)+)/gm, (tableBlock) => {
+      const rows = tableBlock.trim().split('\n').filter(r => r.trim())
+      if (rows.length < 2) return tableBlock
+
+      // 解析单元格内容
+      const parseCells = (row: string): string[] =>
+        row.split('|').filter(c => c.trim()).map(c => c.trim())
+
+      // 第一行是表头
+      const headerCells = parseCells(rows[0])
+      const theadHtml = headerCells.map(c =>
+        `<th style="border:1px solid #d1d5db;padding:8px;font-size:13px;background:#f3f4f6;font-weight:600;text-align:left;">${c}</th>`
+      ).join('')
+
+      // 跳过分隔行（第二行如果包含 ---）
+      let dataStartIdx = 1
+      if (rows[1] && rows[1].includes('---')) {
+        dataStartIdx = 2
+      }
+
+      // 数据行
+      let tbodyHtml = ''
+      for (let i = dataStartIdx; i < rows.length; i++) {
+        const cells = parseCells(rows[i])
+        const tds = cells.map(c =>
+          `<td style="border:1px solid #e5e7eb;padding:8px;font-size:13px;">${c}</td>`
+        ).join('')
+        tbodyHtml += `<tr>${tds}</tr>`
+      }
+
+      return `<table style="width:100%;border-collapse:collapse;margin:12px 0;"><thead><tr>${theadHtml}</tr></thead><tbody>${tbodyHtml}</tbody></table>`
     })
-    // 将连续的 <tr> 包装成表格
-    .replace(/((?:<tr>.*<\/tr>\n?)+)/g, '<table style="width:100%;border-collapse:collapse;margin:12px 0;">$1</table>')
     // 标题
     .replace(/^### (.+)$/gm, '<h4 style="font-size:14px;color:#4b5563;margin:12px 0 8px;">$1</h4>')
     .replace(/^## (.+)$/gm, '<h3 style="font-size:16px;color:#374151;margin:14px 0 10px;">$1</h3>')
