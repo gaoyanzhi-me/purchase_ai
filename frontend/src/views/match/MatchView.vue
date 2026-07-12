@@ -100,12 +100,16 @@
             <template #header>
               <div class="result-header">
                 <span class="card-title">匹配结果</span>
-                <el-tag
-                  :type="matchResult.match_level === 'matched' ? 'success' : matchResult.match_level === 'partial' ? 'warning' : 'danger'"
-                  size="large"
-                >
-                  {{ matchLevelLabel(matchResult.match_level) }}
-                </el-tag>
+                <div class="result-actions">
+                  <el-button type="primary" size="small" @click="showReport">
+                    <el-icon><Document /></el-icon>
+                    查看报告
+                  </el-button>
+                  <el-button type="success" size="small" @click="downloadCurrentReport">
+                    <el-icon><Download /></el-icon>
+                    下载PDF
+                  </el-button>
+                </div>
               </div>
             </template>
             <div class="result-body">
@@ -128,18 +132,24 @@
                     <span class="detail-value">{{ matchResult.batch_no }}</span>
                   </div>
                   <div class="detail-item">
+                    <span class="detail-label">匹配等级</span>
+                    <el-tag :type="matchResult.severity === 'OK' ? 'success' : matchResult.severity === 'Warning' ? 'warning' : 'danger'" size="small">
+                      {{ matchLevelLabel(matchResult.match_level) }}
+                    </el-tag>
+                  </div>
+                  <div class="detail-item">
                     <span class="detail-label">差异数量</span>
-                    <span class="detail-value">{{ matchResult.discrepancy_count }}</span>
+                    <span class="detail-value">{{ matchResult.discrepancy_count }} 项</span>
                   </div>
                   <div class="detail-item">
                     <span class="detail-label">严重程度</span>
-                    <el-tag :type="matchResult.severity === 'critical' ? 'danger' : matchResult.severity === 'warning' ? 'warning' : 'info'" size="small">
+                    <el-tag :type="matchResult.severity === 'OK' ? 'success' : matchResult.severity === 'Warning' ? 'warning' : 'danger'" size="small">
                       {{ matchResult.severity }}
                     </el-tag>
                   </div>
                 </div>
               </div>
-              <div v-if="matchResult.suggested_actions.length > 0" class="actions-section">
+              <div v-if="matchResult.suggested_actions && matchResult.suggested_actions.length > 0" class="actions-section">
                 <h4>建议操作</h4>
                 <ul>
                   <li v-for="(action, idx) in matchResult.suggested_actions" :key="idx">{{ action }}</li>
@@ -147,6 +157,24 @@
               </div>
             </div>
           </el-card>
+
+          <!-- 报告弹窗 -->
+          <el-dialog
+            v-model="reportVisible"
+            title="匹配报告"
+            width="900px"
+            destroy-on-close
+          >
+            <div class="report-dialog-content">
+              <div class="report-toolbar">
+                <el-button type="primary" @click="downloadCurrentReport">
+                  <el-icon><Download /></el-icon>
+                  下载PDF报告
+                </el-button>
+              </div>
+              <div class="report-body" v-html="renderReport(matchResult?.detailed_report || '')" />
+            </div>
+          </el-dialog>
         </div>
       </el-tab-pane>
 
@@ -315,7 +343,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onActivated } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { UploadFilled, Download, Refresh, Delete } from '@element-plus/icons-vue'
+import { UploadFilled, Download, Refresh, Delete, Document } from '@element-plus/icons-vue'
 import {
   getMatchHistoryApi,
   getMatchDetailApi,
@@ -327,6 +355,7 @@ import {
 } from '@/api/match'
 import { saveMessageApi } from '@/api/message'
 import { createSessionApi } from '@/api/session'
+import { exportMarkdownToPdf } from '@/utils/pdf'
 
 const activeTab = ref('upload')
 const matching = ref(false)
@@ -337,8 +366,29 @@ const files = reactive<{ contract: File | null; po: File | null; invoice: File |
 })
 
 const matchResult = ref<MatchUploadResult | null>(null)
+const reportVisible = ref(false)
 
 const canMatch = computed(() => files.contract && files.po && files.invoice)
+
+function showReport() {
+  reportVisible.value = true
+}
+
+async function downloadCurrentReport() {
+  if (!matchResult.value?.detailed_report) {
+    ElMessage.warning('报告内容不存在')
+    return
+  }
+
+  try {
+    ElMessage.info('正在生成PDF，请稍候...')
+    const filename = `三单匹配报告_${matchResult.value.batch_no}.pdf`
+    await exportMarkdownToPdf(matchResult.value.detailed_report, filename)
+    ElMessage.success('PDF下载成功')
+  } catch (err: any) {
+    ElMessage.error('PDF生成失败: ' + (err.message || '未知错误'))
+  }
+}
 
 function handleFileChange(type: 'contract' | 'po' | 'invoice', file: any) {
   files[type] = file.raw
@@ -478,11 +528,19 @@ async function viewDetail(batchNo: string) {
   }
 }
 
-function downloadReport() {
-  if (detailData.value?.report_url) {
-    window.open(detailData.value.report_url, '_blank')
-  } else {
-    ElMessage.warning('报告文件不存在')
+async function downloadReport() {
+  if (!detailData.value?.report_content) {
+    ElMessage.warning('报告内容不存在')
+    return
+  }
+
+  try {
+    ElMessage.info('正在生成PDF，请稍候...')
+    const filename = `三单匹配报告_${detailData.value.batch_no}.pdf`
+    await exportMarkdownToPdf(detailData.value.report_content, filename)
+    ElMessage.success('PDF下载成功')
+  } catch (err: any) {
+    ElMessage.error('PDF生成失败: ' + (err.message || '未知错误'))
   }
 }
 
@@ -664,6 +722,70 @@ onActivated(() => {
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .result-actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.report-dialog-content {
+  .report-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .report-body {
+    max-height: 600px;
+    overflow-y: auto;
+    padding: 16px;
+    background: #f9fafb;
+    border-radius: 8px;
+    line-height: 1.8;
+
+    :deep(h2) {
+      font-size: 18px;
+      color: #0F3B3E;
+      margin: 16px 0 12px;
+    }
+
+    :deep(h3) {
+      font-size: 16px;
+      color: #374151;
+      margin: 14px 0 10px;
+    }
+
+    :deep(h4) {
+      font-size: 14px;
+      color: #4b5563;
+      margin: 12px 0 8px;
+    }
+
+    :deep(table) {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+
+      td, th {
+        border: 1px solid #e5e7eb;
+        padding: 8px;
+        font-size: 13px;
+      }
+
+      th {
+        background: #f3f4f6;
+        font-weight: 600;
+      }
+    }
+
+    :deep(li) {
+      margin: 4px 0;
+      padding-left: 8px;
+    }
   }
 }
 
