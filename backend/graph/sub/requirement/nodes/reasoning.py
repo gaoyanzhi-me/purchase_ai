@@ -120,22 +120,22 @@ class ReasoningNode(BaseNode):
 
         clarification_questions: List[Dict[str, Any]] = [
             {
-                "id": "Q001", "field": "item_detail",
+                "id": "Q001", "field": "物品详情",
                 "question": "请明确采购物品的具体名称、规格和型号",
                 "priority": "high", "expected_answer_format": "物品名称 + 规格型号",
             },
             {
-                "id": "Q002", "field": "quantity",
+                "id": "Q002", "field": "采购数量",
                 "question": "您期望的采购数量是多少？",
                 "priority": "high", "expected_answer_format": "数字 + 单位",
             },
             {
-                "id": "Q003", "field": "budget",
+                "id": "Q003", "field": "预算金额",
                 "question": "是否有指定的预算限制？",
                 "priority": "medium", "expected_answer_format": "金额范围",
             },
             {
-                "id": "Q004", "field": "delivery_date",
+                "id": "Q004", "field": "交付时间",
                 "question": "期望的交货时间是什么时候？",
                 "priority": "medium", "expected_answer_format": "日期 或 时间范围",
             },

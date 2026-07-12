@@ -427,6 +427,7 @@ onMounted(async () => {
   // 从 AI 对话跳转过来，携带输入内容和会话 ID
   const queryInput = route.query.input as string
   const querySessionId = route.query.session_id as string
+  const skipSaveUserMsg = route.query.skip_save_user_msg === 'true'
   if (queryInput) {
     queryText.value = queryInput
     // 使用传入的会话 ID（继承对话）
@@ -438,7 +439,7 @@ onMounted(async () => {
     // 清除 query 参数避免刷新重复执行
     router.replace({ path: '/supplier' })
     // 延迟执行，确保页面渲染完成
-    setTimeout(() => doEvaluate(), 100)
+    setTimeout(() => doEvaluate(skipSaveUserMsg), 100)
     return
   }
 
@@ -473,7 +474,7 @@ const renderedMarkdown = computed(() => {
 
 // ===== 方法 =====
 
-async function doEvaluate() {
+async function doEvaluate(skipSaveUserMsg = false) {
   const text = queryText.value.trim()
   if (!text || stage.value === 'streaming') return
 
@@ -504,15 +505,17 @@ async function doEvaluate() {
   localStorage.setItem('supplier_session_id', sessionId.value)
   supplierStore.setCurrentSessionId(sessionId.value)
 
-  // 保存用户消息
-  try {
-    await saveMessageApi({
-      session_id: sessionId.value,
-      role: 'user',
-      content: text,
-    })
-  } catch (e) {
-    console.error('保存用户消息失败:', e)
+  // 保存用户消息（仅在非跳转场景，避免重复保存）
+  if (!skipSaveUserMsg) {
+    try {
+      await saveMessageApi({
+        session_id: sessionId.value,
+        role: 'user',
+        content: text,
+      })
+    } catch (e) {
+      console.error('保存用户消息失败:', e)
+    }
   }
 
   try {

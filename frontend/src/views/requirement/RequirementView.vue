@@ -909,6 +909,7 @@ onMounted(async () => {
   // 从 AI 对话跳转过来，携带输入内容和会话 ID
   const queryInput = route.query.input as string
   const querySessionId = route.query.session_id as string
+  const skipSaveUserMsg = route.query.skip_save_user_msg === 'true'
   if (queryInput) {
     queryText.value = queryInput
     // 使用传入的会话 ID（继承对话）
@@ -920,7 +921,7 @@ onMounted(async () => {
     // 清除 query 参数避免刷新重复执行
     router.replace({ path: '/requirement' })
     // 延迟执行，确保页面渲染完成
-    setTimeout(() => doAnalyze(), 100)
+    setTimeout(() => doAnalyze(skipSaveUserMsg), 100)
     return
   }
 
@@ -989,6 +990,7 @@ const confidenceTagType = computed(() => {
 })
 
 // 字段中文标签映射（LLM 输出的 field key → 中文显示名）
+// 同时覆盖下划线形式和空格形式，以及单复数变体
 const fieldLabelMap: Record<string, string> = {
   // 需求相关
   item_detail: '物品详情',
@@ -996,22 +998,27 @@ const fieldLabelMap: Record<string, string> = {
   item: '物品',
   quantity: '采购数量',
   budget: '预算金额',
+  budget_amount: '预算金额',
   specification: '规格型号',
+  specifications: '规格型号',
   brand: '品牌要求',
   model: '型号要求',
   supplier: '供应商偏好',
   // 质量与验收
   quality: '质量要求',
   quality_standard: '质量标准',
+  quality_standards: '质量标准',
   acceptance_criteria: '验收标准',
   inspection: '检验要求',
   // 交付与物流
   delivery_date: '交付时间',
+  delivery_time: '交付时间',
   delivery_location: '交付地点',
   transport: '运输要求',
   packaging: '包装要求',
   // 售后与保修
   warranty: '保修期限',
+  warranty_period: '保修期限',
   after_sales: '售后服务',
   installation: '安装服务',
   // 商务条款
@@ -1030,12 +1037,30 @@ const fieldLabelMap: Record<string, string> = {
   department: '使用部门',
   project: '所属项目',
   remark: '备注',
+  // 带空格的常见英文字段名（LLM 可能输出）
+  'quality standards': '质量标准',
+  'supplier preference': '供应商偏好',
+  'supplier preferences': '供应商偏好',
+  'delivery date': '交付时间',
+  'warranty period': '保修期限',
+  'payment terms': '付款方式',
+  'acceptance criteria': '验收标准',
+  'technical requirement': '技术要求',
+  'technical requirements': '技术要求',
 }
 
 function getFieldLabel(field: string): string {
+  if (!field) return ''
+  // 直接匹配
   if (fieldLabelMap[field]) return fieldLabelMap[field]
-  // 对未知字段，去掉下划线转中文展示，避免显示英文
-  return field.replace(/_/g, ' ')
+  // 统一转小写后匹配
+  const lower = field.toLowerCase().trim()
+  if (fieldLabelMap[lower]) return fieldLabelMap[lower]
+  // 去掉下划线/空格后匹配
+  const normalized = lower.replace(/[\s_]+/g, '_')
+  if (fieldLabelMap[normalized]) return fieldLabelMap[normalized]
+  // 兜底：去掉下划线转中文展示，避免显示英文
+  return field.replace(/[_]/g, ' ')
 }
 
 // 简单 Markdown 渲染（粗略处理，仅用于展示）
@@ -1062,7 +1087,7 @@ const renderedMarkdown = computed(() => {
 
 // ===== 方法 =====
 
-async function doAnalyze() {
+async function doAnalyze(skipSaveUserMsg = false) {
   const text = queryText.value.trim()
   if (!text || stage.value === 'streaming' || stage.value === 'analyzed' || stage.value === 'submitted') return
   if (isLocked.value) {
@@ -1097,15 +1122,17 @@ async function doAnalyze() {
   localStorage.setItem('requirement_session_id', sessionId.value)
   reqStore.setCurrentSessionId(sessionId.value)
 
-  // 保存用户消息到 ChatMessage 表
-  try {
-    await saveMessageApi({
-      session_id: sessionId.value,
-      role: 'user',
-      content: text,
-    })
-  } catch (e) {
-    console.error('保存用户消息失败:', e)
+  // 保存用户消息到 ChatMessage 表（仅在非跳转场景，避免重复保存）
+  if (!skipSaveUserMsg) {
+    try {
+      await saveMessageApi({
+        session_id: sessionId.value,
+        role: 'user',
+        content: text,
+      })
+    } catch (e) {
+      console.error('保存用户消息失败:', e)
+    }
   }
 
   try {

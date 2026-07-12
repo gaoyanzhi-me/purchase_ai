@@ -166,6 +166,7 @@ onSSE('intent', (data: Record<string, unknown>) => {
           query: {
             input: lastUserMessage,
             session_id: currentSid,
+            skip_save_user_msg: 'true',
           },
         })
       } else {
