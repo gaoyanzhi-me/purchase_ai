@@ -19,6 +19,7 @@ async def match_upload(
     contract_file: UploadFile = File(..., description="合同文件（pdf/jpg/png）"),
     po_file: UploadFile = File(..., description="采购订单文件（pdf/jpg/png）"),
     invoice_file: UploadFile = File(..., description="发票文件（pdf/jpg/png）"),
+    session_id: str = None,
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -48,6 +49,7 @@ async def match_upload(
             db=db,
             files=files,
             user_id=int(current_user["user_id"]),
+            session_id=session_id,
         )
 
         await db.commit()
@@ -67,6 +69,16 @@ async def match_upload(
             },
         }
 
+    except ValueError as e:
+        await db.rollback()
+        logger.warning(f"三单匹配业务限制: {e}")
+        return JSONResponse(
+            status_code=400,
+            content={
+                "code": "4001",
+                "message": str(e),
+            },
+        )
     except Exception as e:
         await db.rollback()
         logger.error(f"三单匹配失败: {e}")
@@ -100,6 +112,7 @@ async def match_history(
         items.append({
             "id": b.id,
             "batch_no": b.batch_no,
+            "session_id": b.session_id,
             "status": b.status.value if b.status else "",
             "match_level": b.match_level,
             "overall_score": b.overall_score,
@@ -171,8 +184,58 @@ async def match_detail(
             "severity": batch.severity,
             "overall_score": batch.overall_score,
             "report_url": batch.report_file_url,
+            "report_content": batch.report_content,
             "documents": documents,
             "discrepancies": discrepancies,
             "created_at": batch.created_at.isoformat() if batch.created_at else "",
         },
     }
+
+
+@router.delete("/{batch_no}")
+async def match_delete(
+    batch_no: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """删除单个匹配记录（数据库 + MinIO 文件）"""
+
+    batch_repo = MatchBatchRepo(db)
+    batch = await batch_repo.get_by_batch_no(batch_no)
+
+    if not batch:
+        return JSONResponse(status_code=404, content={"code": "4004", "message": "批次不存在"})
+
+    if batch.user_id != int(current_user["user_id"]):
+        return JSONResponse(status_code=403, content={"code": "4003", "message": "无权访问"})
+
+    try:
+        # 删除 MinIO 文件
+        from backend.core.minio_client import minio_client
+
+        # 删除三份源文件
+        for file_path in [batch.po_file_path, batch.receipt_file_path, batch.invoice_file_path]:
+            if file_path:
+                try:
+                    minio_client.delete(file_path)
+                except Exception as e:
+                    logger.warning(f"删除文件失败: {file_path}, {e}")
+
+        # 删除报告文件
+        if batch.report_file_path:
+            try:
+                minio_client.delete(batch.report_file_path)
+            except Exception as e:
+                logger.warning(f"删除报告失败: {batch.report_file_path}, {e}")
+
+        # 删除数据库记录（级联删除 document 和 discrepancy）
+        await batch_repo.delete(batch.id)
+        await db.commit()
+
+        logger.info(f"已删除匹配记录: {batch_no}")
+        return {"code": 0, "message": "删除成功"}
+
+    except Exception as e:
+        await db.rollback()
+        logger.error(f"删除匹配记录失败: {batch_no}, {e}")
+        return JSONResponse(status_code=500, content={"code": "5001", "message": f"删除失败: {str(e)}"})

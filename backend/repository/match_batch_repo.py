@@ -33,6 +33,16 @@ class MatchBatchRepo(BaseRepository[MatchBatch]):
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
+    async def list_by_session_id(self, session_id: str) -> List[MatchBatch]:
+        """查询指定 session 下的所有匹配批次"""
+        stmt = (
+            select(MatchBatch)
+            .where(MatchBatch.session_id == session_id)
+            .order_by(desc(MatchBatch.created_at))
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
     async def update_status(self, batch_id: int, status: str) -> None:
         batch = await self.get_by_id(batch_id)
         if batch:

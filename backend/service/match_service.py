@@ -44,11 +44,15 @@ class MatchService:
         "dates": 0.15,       # 日期匹配：PO/发票日期是否在合同期内
     }
 
+    # 单次会话最大匹配次数
+    MAX_MATCHES_PER_SESSION = 5
+
     async def execute_batch(
         self,
         db: AsyncSession,
         files: Dict[str, tuple],  # {"contract": (bytes, filename), ...}
         user_id: int,
+        session_id: str = None,
     ) -> Dict[str, Any]:
         """执行完整的匹配批次流程
 
@@ -56,32 +60,45 @@ class MatchService:
             db: 数据库会话
             files: {doc_type: (file_bytes, original_filename)} 三份文件
             user_id: 用户 ID
+            session_id: 关联的会话ID
 
         Returns:
             {"batch_no": "...", "status": "completed", "match_level": "...", ...}
+
+        Raises:
+            ValueError: 当会话匹配次数超过限制时
         """
         batch_repo = MatchBatchRepo(db)
         doc_repo = MatchDocumentRepo(db)
         disc_repo = MatchDiscrepancyRepo(db)
 
+        # 0. 检查会话匹配次数限制
+        if session_id:
+            existing_batches = await batch_repo.list_by_session_id(session_id)
+            if len(existing_batches) >= self.MAX_MATCHES_PER_SESSION:
+                raise ValueError(f"单次会话最多进行{self.MAX_MATCHES_PER_SESSION}次匹配，当前已达上限")
+
         # 1. 创建批次记录
-        batch = MatchBatch(user_id=user_id, status=MatchStatus.PENDING)
+        batch = MatchBatch(user_id=user_id, session_id=session_id, status=MatchStatus.PENDING)
         batch = await batch_repo.create(batch)
         await db.flush()
         batch_no = batch.batch_no
-        logger.info(f"创建匹配批次: {batch_no}")
+        logger.info(f"创建匹配批次: {batch_no}, session: {session_id}")
 
         try:
-            # 2. 上传文件到 MinIO（按批次ID 建立文件夹）
+            # 2. 上传文件到 MinIO（按 session_id 建立文件夹，保留原文件名）
             await batch_repo.update_status(batch.id, MatchStatus.PARSING.value)
+
+            # 使用 session_id 作为文件夹，方便删除时整个删除
+            folder_id = session_id or batch_no
 
             for doc_type in self.DOC_TYPES:
                 if doc_type in files:
                     file_bytes, filename = files[doc_type]
-                    ext = self._get_ext(filename)
-                    object_path = f"match_batches/{batch_no}/{doc_type}{ext}"
+                    # 使用 session_id/原文件名 作为 MinIO 对象名
+                    object_path = f"match_sessions/{folder_id}/{filename}"
 
-                    minio_client.upload(object_path, file_bytes, self._get_content_type(ext))
+                    minio_client.upload(object_path, file_bytes, self._get_content_type(self._get_ext(filename)))
 
                     # 更新批次记录的文件路径
                     setattr(batch, f"{doc_type}_file_path", object_path)
@@ -160,7 +177,13 @@ class MatchService:
 
             await db.flush()
 
-            # 5. 生成 PDF 报告 → MinIO
+            # 5. 生成详细报告内容
+            detailed_report = self._generate_detailed_report(
+                match_result, discrepancies, suggested_actions,
+                contract, po, invoice
+            )
+
+            # 6. 生成 PDF/HTML 报告 → MinIO
             report_path = pdf_generator.generate(
                 match_result=match_result,
                 discrepancies=discrepancies,
@@ -170,13 +193,16 @@ class MatchService:
                 invoice_info=invoice,  # 发票信息
             )
 
-            # 上传 PDF 到 MinIO
-            report_object = f"match_batches/{batch_no}/report.pdf"
+            # 上传报告到 MinIO（使用同一个 session_id 文件夹）
+            report_ext = os.path.splitext(report_path)[1]
+            report_object = f"match_sessions/{folder_id}/report_{batch_no}{report_ext}"
             with open(report_path, "rb") as f:
-                minio_client.upload(report_object, f.read(), "application/pdf")
+                content_type = "application/pdf" if report_ext == ".pdf" else "text/html"
+                minio_client.upload(report_object, f.read(), content_type)
 
             batch.report_file_path = report_object
             batch.report_file_url = minio_client.get_url(report_object)
+            batch.report_content = detailed_report
             batch.status = MatchStatus.COMPLETED
 
             await db.flush()
@@ -191,6 +217,7 @@ class MatchService:
                 "overall_score": batch.overall_score,
                 "discrepancy_count": len(discrepancies),
                 "report_url": batch.report_file_url,
+                "detailed_report": detailed_report,
                 "contract_fields": contract,
                 "po_fields": po,
                 "invoice_fields": invoice,
@@ -202,6 +229,47 @@ class MatchService:
             batch.error_message = str(e)
             await db.flush()
             raise
+
+    async def delete_session_data(
+        self,
+        db: AsyncSession,
+        session_id: str,
+    ) -> int:
+        """删除匹配会话的所有数据（数据库记录 + MinIO 文件）
+
+        Args:
+            db: 数据库会话
+            session_id: 会话ID
+
+        Returns:
+            删除的批次数
+        """
+        batch_repo = MatchBatchRepo(db)
+
+        # 查询该 session 下的所有批次
+        batches = await batch_repo.list_by_session_id(session_id)
+
+        if not batches:
+            logger.info(f"session {session_id} 无匹配记录")
+            return 0
+
+        # 删除 MinIO 文件夹（match_sessions/{session_id}/）
+        folder_path = f"match_sessions/{session_id}/"
+        try:
+            deleted_count = minio_client.delete_folder(folder_path)
+            logger.info(f"已删除 MinIO 文件夹: {folder_path} ({deleted_count} 个文件)")
+        except Exception as e:
+            logger.warning(f"删除 MinIO 文件夹失败: {e}")
+
+        # 删除数据库记录（级联删除会自动处理 match_document 和 match_discrepancy）
+        count = 0
+        for batch in batches:
+            await batch_repo.delete(batch.id)
+            count += 1
+
+        await db.flush()
+        logger.info(f"已删除 session {session_id} 的 {count} 条匹配记录")
+        return count
 
     # ── 比对引擎（合同-订单-发票模式）────────────────────────
 
@@ -386,6 +454,151 @@ class MatchService:
             discrepancies,
             actions,
         )
+
+    def _generate_detailed_report(
+        self,
+        match_result: Dict[str, Any],
+        discrepancies: List[Dict[str, Any]],
+        suggested_actions: List[str],
+        contract: Dict[str, Any],
+        po: Dict[str, Any],
+        invoice: Dict[str, Any],
+    ) -> str:
+        """生成详细的匹配报告（Markdown格式）"""
+        overall_score = match_result.get("overall_score", 0)
+        match_level = match_result.get("match_level", "未知")
+        severity = match_result.get("severity", "OK")
+        dimensions = match_result.get("dimensions", {})
+
+        # 状态图标
+        status_icon = {"ok": "[OK]", "warning": "[!]", "critical": "[X]"}.get(severity.upper(), "[?]")
+
+        lines = []
+        lines.append("# 三单匹配报告")
+        lines.append("")
+        lines.append(f"## 匹配结果：{status_icon} {match_level}")
+        lines.append(f"- **综合得分**：{overall_score:.1%}")
+        lines.append(f"- **差异等级**：{severity}")
+        lines.append(f"- **差异数量**：{len(discrepancies)}项")
+        lines.append("")
+
+        # 三方数据概览
+        lines.append("## 三方数据概览")
+        lines.append("")
+        lines.append("| 单据类型 | 编号 | 日期 | 供应商 | 总金额 |")
+        lines.append("|---------|------|------|--------|--------|")
+
+        contract_no = contract.get("contract_no", "-")
+        contract_date = contract.get("contract_start_date", "-")
+        contract_supplier = contract.get("supplier_name", "-")
+        contract_amount = contract.get("total_amount", 0)
+        lines.append(f"| 合同 | {contract_no} | {contract_date} | {contract_supplier} | ¥{contract_amount:,.2f} |")
+
+        po_no = po.get("order_no", "-")
+        po_date = po.get("order_date", "-")
+        po_supplier = po.get("supplier_name", "-")
+        po_amount = po.get("total_amount", 0)
+        lines.append(f"| 采购订单 | {po_no} | {po_date} | {po_supplier} | ¥{po_amount:,.2f} |")
+
+        inv_no = invoice.get("invoice_no", "-")
+        inv_date = invoice.get("invoice_date", "-")
+        inv_supplier = invoice.get("seller_name") or invoice.get("supplier_name", "-")
+        inv_amount = invoice.get("total_amount", 0)
+        lines.append(f"| 发票 | {inv_no} | {inv_date} | {inv_supplier} | ¥{inv_amount:,.2f} |")
+        lines.append("")
+
+        # 各维度评分详情
+        lines.append("## 各维度匹配详情")
+        lines.append("")
+
+        dim_names = {"price": "价格匹配", "quantity": "数量匹配", "items": "物料匹配", "dates": "日期匹配"}
+        dim_weights = {"price": 0.35, "quantity": 0.25, "items": 0.25, "dates": 0.15}
+
+        for dim_key, dim_name in dim_names.items():
+            dim_data = dimensions.get(dim_key, {})
+            score = dim_data.get("score", 0)
+            status = dim_data.get("status", "unknown")
+            weight = dim_weights.get(dim_key, 0)
+
+            icon = {"ok": "[OK]", "warning": "[!]", "critical": "[X]"}.get(status, "[?]")
+            lines.append(f"### {icon} {dim_name}（权重{weight:.0%}）")
+            lines.append(f"- **得分**：{score:.0%}")
+            lines.append(f"- **状态**：{status}")
+
+            # 详细说明
+            if status == "ok":
+                lines.append(f"- **结论**：{dim_name}正常，三方数据一致")
+            elif status == "warning":
+                lines.append(f"- **结论**：{dim_name}存在偏差，建议复核")
+            else:
+                lines.append(f"- **结论**：{dim_name}不合规，需人工审核")
+
+            lines.append("")
+
+        # 差异明细
+        if discrepancies:
+            lines.append("## 差异明细")
+            lines.append("")
+
+            for i, d in enumerate(discrepancies, 1):
+                dimension = d.get("dimension", "")
+                severity = d.get("severity", "")
+                detail = d.get("detail", "")
+
+                icon = {"critical": "[X]", "warning": "[!]"}.get(severity, "[i]")
+                lines.append(f"### {icon} 差异{i}：{dimension}")
+                lines.append(f"- **严重程度**：{severity}")
+                lines.append(f"- **问题描述**：{detail}")
+
+                # 显示具体差异数据
+                if "issues" in d:
+                    lines.append("- **具体问题**：")
+                    for issue in d["issues"]:
+                        if isinstance(issue, dict):
+                            item = issue.get("item", "")
+                            source = issue.get("source", "")
+                            if "deviation" in issue:
+                                lines.append(f"  - {item}（{source}）：偏差 {issue['deviation']:.1%}")
+                            elif "po_qty" in issue:
+                                lines.append(f"  - {item}：PO数量 {issue['po_qty']}，合同上限 {issue.get('contract_limit', '-')}")
+
+                if "exceeded_items" in d:
+                    lines.append("- **超量物料**：")
+                    for item in d["exceeded_items"]:
+                        lines.append(f"  - {item.get('item', '')}：订单 {item.get('po_qty', 0)}，上限 {item.get('contract_limit', 0)}")
+
+                if "extra_items" in d:
+                    lines.append("- **合同外物料**：")
+                    for item in d["extra_items"]:
+                        lines.append(f"  - {item}")
+
+                lines.append("")
+        else:
+            lines.append("## 差异明细")
+            lines.append("")
+            lines.append("[OK] 无差异，三方数据完全一致")
+            lines.append("")
+
+        # 建议操作
+        if suggested_actions:
+            lines.append("## 建议操作")
+            lines.append("")
+            for action in suggested_actions:
+                lines.append(f"- {action}")
+            lines.append("")
+
+        # 匹配正确的部分
+        lines.append("## 匹配正确的维度")
+        lines.append("")
+        ok_dims = [dim_names.get(k, k) for k, v in dimensions.items() if v.get("status") == "ok"]
+        if ok_dims:
+            for dim in ok_dims:
+                lines.append(f"- [OK] {dim}")
+        else:
+            lines.append("- 无")
+        lines.append("")
+
+        return "\n".join(lines)
 
     # ── 工具方法 ─────────────────────────────────────────────
 

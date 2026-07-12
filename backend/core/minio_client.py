@@ -118,6 +118,45 @@ class MinioClient:
             logger.error(f"MinIO 删除失败: {object_name}, {e}")
             raise
 
+    def list_objects(self, prefix: str) -> list:
+        """列出指定前缀的所有对象
+
+        Args:
+            prefix: 对象前缀（文件夹路径）
+
+        Returns:
+            对象名列表
+        """
+        try:
+            objects = self.client.list_objects(
+                bucket_name=settings.minio_bucket_name,
+                prefix=prefix,
+                recursive=True,
+            )
+            return [obj.object_name for obj in objects if obj.object_name]
+        except S3Error as e:
+            logger.error(f"MinIO 列出对象失败: {prefix}, {e}")
+            return []
+
+    def delete_folder(self, prefix: str) -> int:
+        """删除指定前缀的所有对象（相当于删除文件夹）
+
+        Args:
+            prefix: 对象前缀（文件夹路径）
+
+        Returns:
+            删除的对象数量
+        """
+        objects = self.list_objects(prefix)
+        count = 0
+        for obj_name in objects:
+            try:
+                self.delete(obj_name)
+                count += 1
+            except Exception as e:
+                logger.warning(f"删除对象失败: {obj_name}, {e}")
+        return count
+
     def get_url(self, object_name: str) -> str:
         """获取文件访问 URL"""
         return (

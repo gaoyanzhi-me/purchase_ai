@@ -41,6 +41,7 @@ export interface MatchDetailResponse {
   severity: string
   overall_score: number
   report_url: string
+  report_content?: string
   documents: Record<string, MatchDocument>
   discrepancies: MatchDiscrepancy[]
   created_at: string
@@ -54,6 +55,7 @@ export interface MatchUploadResult {
   overall_score: number
   discrepancy_count: number
   report_url: string
+  detailed_report?: string
   suggested_actions: string[]
 }
 
@@ -65,15 +67,23 @@ export function getMatchDetailApi(batchNo: string): Promise<MatchDetailResponse>
   return api.get(`/match/detail/${batchNo}`)
 }
 
+export function deleteMatchApi(batchNo: string): Promise<void> {
+  return api.delete(`/match/${batchNo}`)
+}
+
 export function uploadMatchFilesApi(
   contractFile: File,
   poFile: File,
-  invoiceFile: File
+  invoiceFile: File,
+  sessionId?: string
 ): Promise<MatchUploadResult> {
   const formData = new FormData()
   formData.append('contract_file', contractFile)
   formData.append('po_file', poFile)
   formData.append('invoice_file', invoiceFile)
+  if (sessionId) {
+    formData.append('session_id', sessionId)
+  }
 
   return api.post('/match/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },

@@ -84,11 +84,14 @@
                 type="primary"
                 size="large"
                 :loading="matching"
-                :disabled="!canMatch"
+                :disabled="!canMatch || matchCount >= MAX_MATCHES"
                 @click="doMatch"
               >
                 {{ matching ? 'AI 解析匹配中...' : '开始匹配' }}
               </el-button>
+              <div class="match-count-tip" v-if="sessionId">
+                本次会话已匹配 {{ matchCount }}/{{ MAX_MATCHES }} 次
+              </div>
             </div>
           </el-card>
 
@@ -110,8 +113,8 @@
                 <div class="score-circle">
                   <el-progress
                     type="dashboard"
-                    :percentage="matchResult.overall_score"
-                    :color="scoreColor(matchResult.overall_score)"
+                    :percentage="Math.round(matchResult.overall_score * 100)"
+                    :color="scoreColor(Math.round(matchResult.overall_score * 100))"
                     :width="140"
                   >
                     <template #default="{ percentage }">
@@ -150,6 +153,15 @@
       <!-- 历史记录 -->
       <el-tab-pane label="历史记录" name="history">
         <el-card shadow="never">
+          <template #header>
+            <div class="card-header">
+              <span class="card-title">匹配历史</span>
+              <el-button text type="primary" @click="fetchHistory">
+                <el-icon><Refresh /></el-icon>
+                刷新
+              </el-button>
+            </div>
+          </template>
           <el-table :data="historyItems" stripe v-loading="historyLoading" empty-text="暂无匹配记录">
             <el-table-column prop="batch_no" label="批次号" min-width="160" />
             <el-table-column prop="status" label="状态" width="100">
@@ -162,7 +174,7 @@
             <el-table-column label="匹配等级" width="120">
               <template #default="{ row }">
                 <el-tag
-                  :type="row.match_level === 'matched' ? 'success' : row.match_level === 'partial' ? 'warning' : 'danger'"
+                  :type="row.match_level === '完全匹配' ? 'success' : row.match_level === '轻微差异' ? 'warning' : 'danger'"
                   size="small"
                 >
                   {{ matchLevelLabel(row.match_level) }}
@@ -171,15 +183,15 @@
             </el-table-column>
             <el-table-column label="匹配得分" width="120">
               <template #default="{ row }">
-                <span :style="{ color: scoreColor(row.overall_score), fontWeight: 600 }">
-                  {{ row.overall_score }}%
+                <span :style="{ color: scoreColor(Math.round(row.overall_score * 100)), fontWeight: 600 }">
+                  {{ Math.round(row.overall_score * 100) }}%
                 </span>
               </template>
             </el-table-column>
             <el-table-column prop="created_at" label="创建时间" width="170">
               <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="140" fixed="right">
+            <el-table-column label="操作" width="180" fixed="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="viewDetail(row.batch_no)">详情</el-button>
                 <el-button
@@ -190,6 +202,14 @@
                   @click="downloadReport(row.report_url)"
                 >
                   报告
+                </el-button>
+                <el-button
+                  text
+                  type="danger"
+                  size="small"
+                  @click="handleDelete(row.batch_no)"
+                >
+                  删除
                 </el-button>
               </template>
             </el-table-column>
@@ -210,60 +230,103 @@
     <!-- 详情弹窗 -->
     <el-dialog
       v-model="detailVisible"
-      title="匹配详情"
-      width="800px"
+      title="三单匹配详情"
+      width="900px"
       destroy-on-close
     >
       <div v-if="detailData" class="detail-content">
-        <div class="detail-score">
-          <span>综合匹配得分：</span>
-          <strong :style="{ color: scoreColor(detailData.overall_score) }">
-            {{ detailData.overall_score }}%
-          </strong>
-          <el-tag
-            :type="detailData.match_level === 'matched' ? 'success' : detailData.match_level === 'partial' ? 'warning' : 'danger'"
-            style="margin-left: 12px;"
-          >
-            {{ matchLevelLabel(detailData.match_level) }}
-          </el-tag>
+        <!-- 匹配结果概览 -->
+        <div class="detail-header">
+          <div class="detail-score">
+            <el-progress
+              type="dashboard"
+              :percentage="Math.round(detailData.overall_score * 100)"
+              :color="scoreColor(Math.round(detailData.overall_score * 100))"
+              :width="100"
+            >
+              <template #default="{ percentage }">
+                <span class="score-value">{{ percentage }}%</span>
+              </template>
+            </el-progress>
+          </div>
+          <div class="detail-info">
+            <h3>
+              <el-tag
+                :type="detailData.severity === 'OK' ? 'success' : detailData.severity === 'Warning' ? 'warning' : 'danger'"
+                size="large"
+              >
+                {{ detailData.match_level }}
+              </el-tag>
+            </h3>
+            <p>批次号：{{ detailData.batch_no }}</p>
+            <p>差异数量：{{ detailData.discrepancies?.length || 0 }}项</p>
+          </div>
+          <div class="detail-actions">
+            <el-button type="primary" @click="downloadReport">
+              <el-icon><Download /></el-icon>
+              下载报告
+            </el-button>
+          </div>
         </div>
-        <h4>差异明细</h4>
-        <el-table :data="detailData.discrepancies" border stripe v-if="detailData.discrepancies.length > 0">
-          <el-table-column prop="dimension" label="维度" width="100">
+
+        <!-- 匹配维度详情 -->
+        <h4>各维度匹配情况</h4>
+        <el-table :data="dimensionRows" border stripe>
+          <el-table-column prop="name" label="维度" width="120" />
+          <el-table-column prop="weight" label="权重" width="80">
+            <template #default="{ row }">{{ row.weight }}%</template>
+          </el-table-column>
+          <el-table-column prop="score" label="得分" width="80">
+            <template #default="{ row }">{{ row.score }}%</template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="100">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.severity === 'critical' ? 'danger' : 'warning'">
-                {{ dimensionLabel(row.dimension) }}
+              <el-tag :type="row.status === 'ok' ? 'success' : row.status === 'warning' ? 'warning' : 'danger'" size="small">
+                {{ row.status === 'ok' ? '正常' : row.status === 'warning' ? '警告' : '异常' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="severity" label="严重程度" width="100">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.severity === 'critical' ? 'danger' : 'warning'">
-                {{ row.severity }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="description" label="描述" min-width="200" />
-          <el-table-column prop="detail" label="详细" min-width="200" />
+          <el-table-column prop="detail" label="说明" min-width="200" />
         </el-table>
-        <div v-else class="no-discrepancy">无差异项</div>
+
+        <!-- 差异明细 -->
+        <h4 v-if="detailData.discrepancies && detailData.discrepancies.length > 0">差异明细</h4>
+        <div v-for="(disc, idx) in detailData.discrepancies" :key="idx" class="discrepancy-item">
+          <el-alert
+            :title="`${disc.dimension} - ${disc.severity === 'critical' ? '严重' : '警告'}`"
+            :description="disc.detail || disc.description"
+            :type="disc.severity === 'critical' ? 'error' : 'warning'"
+            show-icon
+            :closable="false"
+          />
+        </div>
+        <div v-if="!detailData.discrepancies || detailData.discrepancies.length === 0" class="no-discrepancy">
+          <el-result icon="success" title="匹配成功" sub-title="三方数据完全一致，无差异项" />
+        </div>
+
+        <!-- 报告内容 -->
+        <h4 v-if="detailData.report_content">详细报告</h4>
+        <div v-if="detailData.report_content" class="report-content" v-html="renderReport(detailData.report_content)" />
       </div>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import { UploadFilled } from '@element-plus/icons-vue'
+import { ref, reactive, computed, onMounted, onActivated } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { UploadFilled, Download, Refresh, Delete } from '@element-plus/icons-vue'
 import {
   getMatchHistoryApi,
   getMatchDetailApi,
   uploadMatchFilesApi,
+  deleteMatchApi,
   type MatchBatchItem,
   type MatchUploadResult,
   type MatchDetailResponse,
 } from '@/api/match'
+import { saveMessageApi } from '@/api/message'
+import { createSessionApi } from '@/api/session'
 
 const activeTab = ref('upload')
 const matching = ref(false)
@@ -281,14 +344,57 @@ function handleFileChange(type: 'contract' | 'po' | 'invoice', file: any) {
   files[type] = file.raw
 }
 
+const sessionId = ref('')
+const matchCount = ref(0)
+const MAX_MATCHES = 5
+
 async function doMatch() {
   if (!files.contract || !files.po || !files.invoice) return
+
+  // 检查匹配次数限制
+  if (matchCount.value >= MAX_MATCHES) {
+    ElMessage.warning(`单次会话最多进行${MAX_MATCHES}次匹配，请新建会话`)
+    return
+  }
+
   matching.value = true
   matchResult.value = null
+
   try {
-    const result = await uploadMatchFilesApi(files.contract, files.po, files.invoice)
+    // 创建会话（如果不存在）
+    if (!sessionId.value) {
+      const sessionRes = await createSessionApi({
+        title: `三单匹配-${files.contract.name}`,
+        category: 'match',
+      })
+      sessionId.value = sessionRes.session_id
+      matchCount.value = 0
+    }
+
+    // 保存用户消息
+    const userContent = `上传三份文件进行匹配：\n- 合同：${files.contract.name}\n- 采购订单：${files.po.name}\n- 发票：${files.invoice.name}`
+    await saveMessageApi({
+      session_id: sessionId.value,
+      role: 'user',
+      content: userContent,
+    })
+
+    // 执行匹配
+    const result = await uploadMatchFilesApi(files.contract, files.po, files.invoice, sessionId.value)
     matchResult.value = result
+    matchCount.value++
+
+    // 保存 assistant 消息（包含详细报告）
+    const reportContent = result.detailed_report || `匹配完成：${result.match_level}，得分 ${Math.round(result.overall_score * 100)}%`
+    await saveMessageApi({
+      session_id: sessionId.value,
+      role: 'assistant',
+      content: reportContent,
+      result_data: result as unknown as Record<string, unknown>,
+    })
+
     ElMessage.success('匹配完成')
+    fetchHistory()
   } catch (err: any) {
     ElMessage.error(err.message || '匹配失败')
   } finally {
@@ -316,9 +422,52 @@ async function fetchHistory() {
   }
 }
 
+// Delete
+async function handleDelete(batchNo: string) {
+  try {
+    await ElMessageBox.confirm(
+      '确定要删除这条匹配记录吗？删除后无法恢复。',
+      '确认删除',
+      { type: 'warning' }
+    )
+
+    await deleteMatchApi(batchNo)
+    ElMessage.success('删除成功')
+    fetchHistory()
+  } catch (err: any) {
+    if (err !== 'cancel') {
+      ElMessage.error(err.message || '删除失败')
+    }
+  }
+}
+
 // Detail
 const detailVisible = ref(false)
 const detailData = ref<MatchDetailResponse | null>(null)
+
+// 维度行数据（用于详情表格）
+const dimensionRows = computed(() => {
+  if (!detailData.value) return []
+
+  // 根据差异明细计算各维度状态
+  const discrepancies = detailData.value.discrepancies || []
+  const dims = [
+    { key: '价格', name: '价格匹配', weight: 35 },
+    { key: '数量', name: '数量匹配', weight: 25 },
+    { key: '物料', name: '物料匹配', weight: 25 },
+    { key: '日期', name: '日期匹配', weight: 15 },
+  ]
+
+  return dims.map(dim => {
+    const disc = discrepancies.find(d => d.dimension === dim.key)
+    if (disc) {
+      const status = disc.severity === 'critical' ? 'critical' : 'warning'
+      const score = status === 'critical' ? 0 : 60
+      return { ...dim, score, status, detail: disc.detail || disc.description || '存在差异' }
+    }
+    return { ...dim, score: 100, status: 'ok', detail: '匹配正常' }
+  })
+})
 
 async function viewDetail(batchNo: string) {
   try {
@@ -329,24 +478,67 @@ async function viewDetail(batchNo: string) {
   }
 }
 
-function downloadReport(url: string) {
-  window.open(url, '_blank')
+function downloadReport() {
+  if (detailData.value?.report_url) {
+    window.open(detailData.value.report_url, '_blank')
+  } else {
+    ElMessage.warning('报告文件不存在')
+  }
+}
+
+function renderReport(content: string): string {
+  if (!content) return ''
+  // 简单的 Markdown 渲染
+  let html = content
+    // 标题
+    .replace(/^### (.+)$/gm, '<h4>$1</h4>')
+    .replace(/^## (.+)$/gm, '<h3>$1</h3>')
+    .replace(/^# (.+)$/gm, '<h2>$1</h2>')
+    // 加粗
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    // 列表
+    .replace(/^- (.+)$/gm, '<li>$1</li>')
+    .replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>')
+    // 表格
+    .replace(/\|(.+)\|/g, (match) => {
+      if (match.includes('---')) return ''
+      const cells = match.split('|').filter(Boolean).map(c => `<td>${c.trim()}</td>`).join('')
+      return `<tr>${cells}</tr>`
+    })
+    // 图标
+    .replace(/✅/g, '<span style="color:#10b981">✅</span>')
+    .replace(/❌/g, '<span style="color:#ef4444">❌</span>')
+    .replace(/⚠️/g, '<span style="color:#f59e0b">⚠️</span>')
+    // 换行
+    .replace(/\n/g, '<br/>')
+  return html
 }
 
 // Helpers
 function matchLevelLabel(level: string): string {
-  const map: Record<string, string> = { matched: '完全匹配', partial: '部分匹配', mismatched: '不匹配' }
+  const map: Record<string, string> = {
+    '完全匹配': '完全匹配',
+    '轻微差异': '轻微差异',
+    '显著差异': '显著差异',
+    '严重差异': '严重差异',
+    matched: '完全匹配',
+    partial: '部分匹配',
+    mismatched: '不匹配',
+  }
   return map[level] || level
 }
 
 function dimensionLabel(dim: string): string {
-  const map: Record<string, string> = { quantity: '数量', amount: '金额', item: '品项', date: '日期' }
+  const map: Record<string, string> = {
+    price: '价格', quantity: '数量', items: '物料', dates: '日期',
+    quantity_old: '数量', amount: '金额', item: '品项', date: '日期',
+  }
   return map[dim] || dim
 }
 
 function scoreColor(score: number): string {
-  if (score >= 90) return '#F97316'
-  if (score >= 70) return '#EA580C'
+  if (score >= 95) return '#10b981'
+  if (score >= 70) return '#f59e0b'
   return '#ef4444'
 }
 
@@ -356,6 +548,11 @@ function formatDateTime(dt: string): string {
 }
 
 onMounted(() => {
+  fetchHistory()
+})
+
+// 页面激活时刷新历史记录（从其他页面切换回来时）
+onActivated(() => {
   fetchHistory()
 })
 </script>
@@ -402,6 +599,12 @@ onMounted(() => {
   color: #0F3B3E;
 }
 
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .upload-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -446,7 +649,14 @@ onMounted(() => {
 
 .upload-actions {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.match-count-tip {
+  font-size: 13px;
+  color: #6b7280;
 }
 
 .result-card {
@@ -530,29 +740,105 @@ onMounted(() => {
 
 .detail-content {
   h4 {
-    margin: 16px 0 10px;
-    font-size: 15px;
+    margin: 20px 0 12px;
+    font-size: 16px;
+    font-weight: 600;
     color: #0F3B3E;
+    border-bottom: 2px solid #0F3B3E;
+    padding-bottom: 8px;
   }
 }
 
-.detail-score {
+.detail-header {
   display: flex;
   align-items: center;
-  padding: 12px 0;
-  font-size: 16px;
-  color: #374151;
+  gap: 24px;
+  padding: 16px 0;
   border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
 
-  strong {
-    font-size: 24px;
+.detail-score {
+  flex-shrink: 0;
+}
+
+.detail-info {
+  flex: 1;
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+  }
+
+  p {
+    margin: 4px 0;
+    font-size: 14px;
+    color: #6b7280;
+  }
+}
+
+.detail-actions {
+  flex-shrink: 0;
+}
+
+.discrepancy-item {
+  margin-bottom: 12px;
+}
+
+.report-content {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.8;
+  max-height: 400px;
+  overflow-y: auto;
+
+  :deep(h2) {
+    font-size: 18px;
+    color: #0F3B3E;
+    margin: 16px 0 12px;
+  }
+
+  :deep(h3) {
+    font-size: 16px;
+    color: #374151;
+    margin: 14px 0 10px;
+  }
+
+  :deep(h4) {
+    font-size: 14px;
+    color: #4b5563;
+    margin: 12px 0 8px;
+  }
+
+  :deep(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0;
+
+    td, th {
+      border: 1px solid #e5e7eb;
+      padding: 8px;
+      font-size: 13px;
+    }
+
+    th {
+      background: #f3f4f6;
+      font-weight: 600;
+    }
+  }
+
+  :deep(li) {
+    margin: 4px 0;
+    padding-left: 8px;
   }
 }
 
 .no-discrepancy {
   text-align: center;
   padding: 32px;
-  color: #9ca3af;
-  font-size: 14px;
 }
 </style>

@@ -48,7 +48,7 @@ class VLMClient:
 
         Args:
             file_path: 文件路径（本地路径或 MinIO 对象路径如 2026/07/10/abc.pdf）
-            doc_type: 文档类型（invoice / receipt / purchase_order）
+            doc_type: 文档类型（contract / invoice / receipt / purchase_order）
 
         Returns:
             结构化字段字典
@@ -72,6 +72,18 @@ class VLMClient:
             is_temp = True
 
         try:
+            # 检查文件扩展名，HTML文件使用文本解析
+            ext = os.path.splitext(file_path)[1].lower()
+            if ext in (".html", ".htm"):
+                logger.info(f"HTML文件使用文本解析: {file_path}")
+                return self._parse_html_file(file_path, doc_type)
+
+            # PDF文件先转为图片
+            if ext == ".pdf":
+                logger.info(f"PDF文件转图片: {file_path}")
+                file_path = self._pdf_to_image(file_path)
+                is_temp = True
+
             # 1. 将文件转为 base64
             with open(file_path, "rb") as f:
                 file_data = f.read()
@@ -222,6 +234,192 @@ class VLMClient:
                     pass
             logger.warning(f"无法解析 VLM 响应: {content[:200]}...")
             return {"raw_response": content}
+
+    def _pdf_to_image(self, pdf_path: str) -> str:
+        """将PDF转换为图片（取第一页）"""
+        import pypdfium2 as pdfium
+
+        logger.info(f"PDF转图片: {pdf_path}")
+
+        # 打开PDF
+        pdf = pdfium.PdfDocument(pdf_path)
+
+        # 取第一页
+        page = pdf[0]
+
+        # 渲染为图片（2倍分辨率）
+        bitmap = page.render(scale=2)
+
+        # 转为PIL Image
+        pil_image = bitmap.to_pil()
+
+        # 保存为临时PNG文件
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".png")
+        os.close(tmp_fd)
+        pil_image.save(tmp_path, "PNG")
+
+        # 关闭PDF
+        pdf.close()
+
+        logger.info(f"PDF转图片完成: {tmp_path}")
+        return tmp_path
+
+    def _parse_html_file(self, file_path: str, doc_type: str) -> Dict[str, Any]:
+        """解析HTML格式的测试文件，提取结构化字段"""
+        import re
+        from html.parser import HTMLParser
+
+        with open(file_path, "r", encoding="utf-8") as f:
+            html_content = f.read()
+
+        # 提取文本内容
+        text = re.sub(r'<[^>]+>', ' ', html_content)
+        text = re.sub(r'\s+', ' ', text).strip()
+
+        result = {}
+
+        if doc_type == "contract":
+            # 提取合同编号
+            m = re.search(r'合同编号[：:]\s*(HT-[\w-]+)', text)
+            if m:
+                result["contract_no"] = m.group(1)
+
+            # 提取供应商
+            m = re.search(r'乙方（供应商）[：:]\s*([^\s]+)', text)
+            if m:
+                result["supplier_name"] = m.group(1)
+
+            # 提取采购方
+            m = re.search(r'甲方（采购方）[：:]\s*([^\s]+)', text)
+            if m:
+                result["buyer_name"] = m.group(1)
+
+            # 提取日期
+            m = re.search(r'签订日期[：:]\s*(\d{4}年\d{1,2}月\d{1,2}日)', text)
+            if m:
+                date_str = m.group(1)
+                result["contract_start_date"] = date_str.replace("年", "-").replace("月", "-").replace("日", "")
+
+            # 提取有效期
+            m = re.search(r'合同有效期[：:]\s*(\d{4}\.\d{1,2}\.\d{1,2})\s*至\s*(\d{4}\.\d{1,2}\.\d{1,2})', text)
+            if m:
+                result["contract_start_date"] = m.group(1).replace(".", "-")
+                result["contract_end_date"] = m.group(2).replace(".", "-")
+
+            # 提取物料明细
+            items = []
+            # 匹配表格行：序号、编码、名称、规格、单位、数量、单价、金额
+            item_pattern = r'(\d+)\s+(MAT-[\w-]+)\s+([^\s]+(?:\s+[^\s]+)*)\s+([^\s]+)\s+(\w+)\s+(\d+)\s+¥?([\d,]+\.?\d*)\s+¥?([\d,]+\.?\d*)'
+            for m in re.finditer(item_pattern, text):
+                items.append({
+                    "name": m.group(3).strip(),
+                    "spec": m.group(4),
+                    "unit": m.group(5),
+                    "quantity": int(m.group(6)),
+                    "unit_price": float(m.group(7).replace(",", "")),
+                })
+            result["items"] = items
+
+            # 提取总金额
+            m = re.search(r'合同预估总金额[：:]\s*¥?([\d,]+\.?\d*)', text)
+            if m:
+                result["total_amount"] = float(m.group(1).replace(",", ""))
+
+        elif doc_type == "purchase_order":
+            # 提取订单编号
+            m = re.search(r'订单编号[：:]\s*(PO-[\w-]+)', text)
+            if m:
+                result["order_no"] = m.group(1)
+
+            # 提取关联合同
+            m = re.search(r'关联合同[：:]\s*(HT-[\w-]+)', text)
+            if m:
+                result["contract_no"] = m.group(1)
+
+            # 提取供应商
+            m = re.search(r'供应商[：:]\s*([^\s]+)', text)
+            if m:
+                result["supplier_name"] = m.group(1)
+
+            # 提取采购方
+            m = re.search(r'采购方[：:]\s*([^\s]+)', text)
+            if m:
+                result["buyer_name"] = m.group(1)
+
+            # 提取订单日期
+            m = re.search(r'订单日期[：:]\s*(\d{4}年\d{1,2}月\d{1,2}日)', text)
+            if m:
+                date_str = m.group(1)
+                result["order_date"] = date_str.replace("年", "-").replace("月", "-").replace("日", "")
+
+            # 提取物料明细
+            items = []
+            item_pattern = r'(\d+)\s+(MAT-[\w-]+)\s+([^\s]+(?:\s+[^\s]+)*)\s+([^\s]+)\s+(\w+)\s+(\d+)\s+¥?([\d,]+\.?\d*)\s+¥?([\d,]+\.?\d*)'
+            for m in re.finditer(item_pattern, text):
+                items.append({
+                    "name": m.group(3).strip(),
+                    "spec": m.group(4),
+                    "unit": m.group(5),
+                    "quantity": int(m.group(6)),
+                    "unit_price": float(m.group(7).replace(",", "")),
+                })
+            result["items"] = items
+
+            # 提取总金额
+            m = re.search(r'合计金额[：:]\s*¥?([\d,]+\.?\d*)', text)
+            if m:
+                result["total_amount"] = float(m.group(1).replace(",", ""))
+
+            # 提取总数量
+            if items:
+                result["total_quantity"] = sum(item["quantity"] for item in items)
+
+        elif doc_type == "invoice":
+            # 提取发票号码
+            m = re.search(r'发票号码[：:]\s*(INV-[\w-]+)', text)
+            if m:
+                result["invoice_no"] = m.group(1)
+
+            # 提取开票日期
+            m = re.search(r'开票日期[：:]\s*(\d{4}年\d{1,2}月\d{1,2}日)', text)
+            if m:
+                date_str = m.group(1)
+                result["invoice_date"] = date_str.replace("年", "-").replace("月", "-").replace("日", "")
+
+            # 提取销售方
+            m = re.search(r'销售方[：:]\s*([^\s]+)', text)
+            if m:
+                result["seller_name"] = m.group(1)
+
+            # 提取购买方
+            m = re.search(r'购买方[：:]\s*([^\s]+)', text)
+            if m:
+                result["buyer_name"] = m.group(1)
+
+            # 提取物料明细
+            items = []
+            item_pattern = r'(\d+)\s+(MAT-[\w-]+)\s+([^\s]+(?:\s+[^\s]+)*)\s+([^\s]+)\s+(\w+)\s+(\d+)\s+¥?([\d,]+\.?\d*)\s+¥?([\d,]+\.?\d*)'
+            for m in re.finditer(item_pattern, text):
+                items.append({
+                    "name": m.group(3).strip(),
+                    "spec": m.group(4),
+                    "unit": m.group(5),
+                    "quantity": int(m.group(6)),
+                    "unit_price": float(m.group(7).replace(",", "")),
+                })
+            result["items"] = items
+
+            # 提取金额合计
+            m = re.search(r'金额合计[：:]\s*¥?([\d,]+\.?\d*)', text)
+            if m:
+                result["total_amount"] = float(m.group(1).replace(",", ""))
+
+            # 提取总数量
+            if items:
+                result["total_quantity"] = sum(item["quantity"] for item in items)
+
+        logger.info(f"HTML解析完成: {doc_type}, 提取字段 {len(result)}个")
+        return result
 
 
 # 全局单例

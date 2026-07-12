@@ -39,6 +39,9 @@ class MatchBatch(Base, TimestampMixin):
         default=lambda: f"MB{datetime.now().strftime('%Y%m%d%H%M%S')}{uuid.uuid4().hex[:6].upper()}",
         comment="批次编号（MB+时间戳+随机码）",
     )
+    session_id: Mapped[Optional[str]] = mapped_column(
+        String(64), index=True, comment="关联的会话ID",
+    )
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True, comment="创建用户 ID")
     status: Mapped[MatchStatus] = mapped_column(
         SAEnum(MatchStatus), default=MatchStatus.PENDING, nullable=False, comment="批次状态",
@@ -64,6 +67,9 @@ class MatchBatch(Base, TimestampMixin):
     # PDF 报告路径
     report_file_path: Mapped[Optional[str]] = mapped_column(String(500))
     report_file_url: Mapped[Optional[str]] = mapped_column(String(500))
+
+    # 详细报告内容（Markdown格式）
+    report_content: Mapped[Optional[str]] = mapped_column(Text, comment="详细报告内容")
 
     # 错误信息
     error_message: Mapped[Optional[str]] = mapped_column(Text)
