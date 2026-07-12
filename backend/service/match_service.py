@@ -201,6 +201,12 @@ class MatchService:
                 content_type = "application/pdf" if report_ext == ".pdf" else "text/html"
                 minio_client.upload(report_object, f.read(), content_type)
 
+            # 上传完成后删除本地临时文件
+            try:
+                os.remove(report_path)
+            except OSError:
+                pass
+
             batch.report_file_path = report_object
             batch.report_file_url = minio_client.get_url(report_object)
             batch.report_content = detailed_report
