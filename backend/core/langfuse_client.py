@@ -149,5 +149,12 @@ def langfuse_observe(*args, **kwargs):
             return func
         return noop_decorator
 
-    from langfuse.decorators import observe
-    return observe(*args, **kwargs)
+    try:
+        from langfuse.decorators import observe
+        return observe(*args, **kwargs)
+    except ImportError:
+        # langfuse 版本不支持 decorators 模块，返回透传装饰器
+        logger.debug("langfuse.decorators 不可用，跳过装饰器")
+        def noop_decorator(func):
+            return func
+        return noop_decorator
