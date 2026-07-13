@@ -88,26 +88,26 @@
           </div>
 
           <!-- 预算状态 -->
-          <div v-if="analysis?.budget?.budget_total > 0" class="report-section">
+          <div v-if="(analysis?.budget?.budget_total ?? 0) > 0" class="report-section">
             <h3 class="section-title">💰 预算状态</h3>
             <div class="report-budget-card">
               <div class="budget-top">
-                <span>{{ analysis.budget.department }}</span>
+                <span>{{ analysis?.budget?.department }}</span>
                 <el-tag
-                  :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+                  :type="analysis?.budget?.status === 'available' ? 'success' : analysis?.budget?.status === 'insufficient' ? 'warning' : 'danger'"
                   size="small"
                 >
-                  {{ budgetStatusLabel(analysis.budget.status) }}
+                  {{ budgetStatusLabel(analysis?.budget?.status ?? '') }}
                 </el-tag>
               </div>
               <el-progress
-                :percentage="Math.min(analysis.budget.usage_rate, 100)"
-                :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+                :percentage="Math.min(analysis?.budget?.usage_rate ?? 0, 100)"
+                :color="(analysis?.budget?.usage_rate ?? 0) > 90 ? '#ef4444' : (analysis?.budget?.usage_rate ?? 0) > 70 ? '#f59e0b' : '#10b981'"
                 :stroke-width="12"
               />
               <div class="budget-numbers">
-                <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
-                <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+                <span>已用 ¥{{ formatMoney(analysis?.budget?.budget_used ?? 0) }}</span>
+                <span>剩余 ¥{{ formatMoney(analysis?.budget?.budget_available ?? 0) }}</span>
               </div>
             </div>
           </div>
@@ -314,26 +314,26 @@
       </div>
 
       <!-- 预算状态（内联） -->
-      <div v-if="analysis.budget.budget_total > 0" class="inline-data-section">
+      <div v-if="(analysis?.budget?.budget_total ?? 0) > 0" class="inline-data-section">
         <h4>💰 预算状态</h4>
         <div class="inline-budget">
           <div class="budget-header">
-            <span>{{ analysis.budget.department }}</span>
+            <span>{{ analysis?.budget?.department }}</span>
             <el-tag
-              :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+              :type="analysis?.budget?.status === 'available' ? 'success' : analysis?.budget?.status === 'insufficient' ? 'warning' : 'danger'"
               size="small"
             >
-              {{ budgetStatusLabel(analysis.budget.status) }}
+              {{ budgetStatusLabel(analysis?.budget?.status ?? '') }}
             </el-tag>
           </div>
           <el-progress
-            :percentage="Math.min(analysis.budget.usage_rate, 100)"
-            :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+            :percentage="Math.min(analysis?.budget?.usage_rate ?? 0, 100)"
+            :color="(analysis?.budget?.usage_rate ?? 0) > 90 ? '#ef4444' : (analysis?.budget?.usage_rate ?? 0) > 70 ? '#f59e0b' : '#10b981'"
             :stroke-width="12"
           />
           <div class="budget-numbers">
-            <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
-            <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+            <span>已用 ¥{{ formatMoney(analysis?.budget?.budget_used ?? 0) }}</span>
+            <span>剩余 ¥{{ formatMoney(analysis?.budget?.budget_available ?? 0) }}</span>
           </div>
         </div>
       </div>
@@ -358,10 +358,10 @@
                 v-model="item.answer"
                 :placeholder="'请填写' + getFieldLabel(item.field)"
                 size="small"
-                :disabled="stage === 'submitted'"
+                :disabled="isLocked"
               />
               <el-button
-                v-if="stage !== 'submitted'"
+                v-if="!isLocked"
                 text
                 size="small"
                 type="warning"
@@ -390,10 +390,10 @@
                 v-model="item.answer"
                 :placeholder="'请填写' + getFieldLabel(item.field)"
                 size="small"
-                :disabled="stage === 'submitted'"
+                :disabled="isLocked"
               />
               <el-button
-                v-if="stage !== 'submitted'"
+                v-if="!isLocked"
                 text
                 size="small"
                 type="info"
@@ -422,7 +422,7 @@
                 v-model="item.answer"
                 :placeholder="'可选填写'"
                 size="small"
-                :disabled="stage === 'submitted'"
+                :disabled="isLocked"
               />
             </div>
           </div>
@@ -542,24 +542,24 @@
         </div>
 
         <!-- 预算状态 -->
-        <div v-if="analysis?.budget?.budget_total > 0" class="dialog-section">
+        <div v-if="(analysis?.budget?.budget_total ?? 0) > 0" class="dialog-section">
           <div class="dialog-section-title">💰 预算状态</div>
           <div class="dialog-budget">
             <div class="budget-top-row">
-              <span>{{ analysis.budget.department }}</span>
+              <span>{{ analysis?.budget?.department }}</span>
               <el-tag
-                :type="analysis.budget.status === 'available' ? 'success' : analysis.budget.status === 'insufficient' ? 'warning' : 'danger'"
+                :type="analysis?.budget?.status === 'available' ? 'success' : analysis?.budget?.status === 'insufficient' ? 'warning' : 'danger'"
                 size="small"
-              >{{ budgetStatusLabel(analysis.budget.status) }}</el-tag>
+              >{{ budgetStatusLabel(analysis?.budget?.status ?? '') }}</el-tag>
             </div>
             <el-progress
-              :percentage="Math.min(analysis.budget.usage_rate, 100)"
-              :color="analysis.budget.usage_rate > 90 ? '#ef4444' : analysis.budget.usage_rate > 70 ? '#f59e0b' : '#10b981'"
+              :percentage="Math.min(analysis?.budget?.usage_rate ?? 0, 100)"
+              :color="(analysis?.budget?.usage_rate ?? 0) > 90 ? '#ef4444' : (analysis?.budget?.usage_rate ?? 0) > 70 ? '#f59e0b' : '#10b981'"
               :stroke-width="10"
             />
             <div class="budget-num-row">
-              <span>已用 ¥{{ formatMoney(analysis.budget.budget_used) }}</span>
-              <span>剩余 ¥{{ formatMoney(analysis.budget.budget_available) }}</span>
+              <span>已用 ¥{{ formatMoney(analysis?.budget?.budget_used ?? 0) }}</span>
+              <span>剩余 ¥{{ formatMoney(analysis?.budget?.budget_available ?? 0) }}</span>
             </div>
           </div>
         </div>
@@ -636,6 +636,7 @@ import {
   saveRequirementStateApi,
   getRequirementStateApi,
   lockRequirementApi,
+  type RequirementState,
 } from '@/api/requirement'
 import { createSessionApi } from '@/api/session'
 import { saveMessageApi, updateMessageApi, getMessagesApi } from '@/api/message'
@@ -790,7 +791,7 @@ async function saveState() {
 
 async function loadState(sid: string) {
   try {
-    const res = await getRequirementStateApi(sid)
+    const res = await getRequirementStateApi(sid) as unknown as RequirementState
     console.log('[loadState] requirement_state for', sid, ':', res)
     if (res && res.stage !== 'idle') {
       sessionId.value = sid
@@ -1272,14 +1273,14 @@ async function handleFinalSubmit() {
       })
     }
 
-    if (analysis.value?.budget?.budget_total > 0) {
+    if ((analysis.value?.budget?.budget_total ?? 0) > 0) {
       lines.push('')
       lines.push('【预算状态】')
-      lines.push(`部门: ${analysis.value.budget.department}`)
-      lines.push(`总预算: ¥${formatMoney(analysis.value.budget.budget_total)}`)
-      lines.push(`已用: ¥${formatMoney(analysis.value.budget.budget_used)}`)
-      lines.push(`剩余: ¥${formatMoney(analysis.value.budget.budget_available)}`)
-      lines.push(`状态: ${budgetStatusLabel(analysis.value.budget.status)}`)
+      lines.push(`部门: ${analysis.value?.budget?.department}`)
+      lines.push(`总预算: ¥${formatMoney(analysis.value?.budget?.budget_total ?? 0)}`)
+      lines.push(`已用: ¥${formatMoney(analysis.value?.budget?.budget_used ?? 0)}`)
+      lines.push(`剩余: ¥${formatMoney(analysis.value?.budget?.budget_available ?? 0)}`)
+      lines.push(`状态: ${budgetStatusLabel(analysis.value?.budget?.status ?? '')}`)
     }
 
     if (allFieldsWithAnswers.value.length > 0) {
@@ -1385,14 +1386,15 @@ function downloadReport() {
     return `<tr><td style="padding:6px 12px;border-bottom:1px solid #eee;">${sev}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${getAnomalyTypeLabel(a.type)}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.description}</td><td style="padding:6px 12px;border-bottom:1px solid #eee;">${a.suggestion}</td></tr>`
   }).join('')
 
-  const budgetHtml = analysis.value.budget?.budget_total > 0 ? `
+  const budget = analysis.value.budget
+  const budgetHtml = (budget?.budget_total ?? 0) > 0 ? `
     <h3 style="margin:24px 0 12px;color:#0F3B3E;font-size:16px;">💰 预算状态</h3>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <tr><td style="padding:6px 12px;color:#6b7280;">部门</td><td style="padding:6px 12px;">${analysis.value.budget.department}</td></tr>
-      <tr><td style="padding:6px 12px;color:#6b7280;">总预算</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_total)}</td></tr>
-      <tr><td style="padding:6px 12px;color:#6b7280;">已用</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_used)}</td></tr>
-      <tr><td style="padding:6px 12px;color:#6b7280;">剩余</td><td style="padding:6px 12px;">¥${formatMoney(analysis.value.budget.budget_available)}</td></tr>
-      <tr><td style="padding:6px 12px;color:#6b7280;">状态</td><td style="padding:6px 12px;">${budgetStatusLabel(analysis.value.budget.status)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">部门</td><td style="padding:6px 12px;">${budget!.department}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">总预算</td><td style="padding:6px 12px;">¥${formatMoney(budget!.budget_total)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">已用</td><td style="padding:6px 12px;">¥${formatMoney(budget!.budget_used)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">剩余</td><td style="padding:6px 12px;">¥${formatMoney(budget!.budget_available)}</td></tr>
+      <tr><td style="padding:6px 12px;color:#6b7280;">状态</td><td style="padding:6px 12px;">${budgetStatusLabel(budget!.status)}</td></tr>
     </table>` : ''
 
   const html = `<!DOCTYPE html>

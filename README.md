@@ -335,6 +335,8 @@ python main.py
 
 ### 3. 前端配置
 
+#### 开发环境
+
 ```bash
 cd frontend
 
@@ -346,6 +348,61 @@ npm run dev
 ```
 
 前端开发服务器将在 `http://localhost:5173` 启动，并自动代理 API 请求到后端。
+
+#### 生产环境部署
+
+**方式一：直接打包部署（推荐）**
+
+```bash
+cd frontend
+
+# 安装依赖
+npm install
+
+# 打包生产版本
+npm run build
+```
+
+打包完成后，将 `frontend/dist` 文件夹上传到服务器，然后配置 Nginx：
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    # 前端静态资源
+    location / {
+        root /path/to/dist;  # 指向上传的 dist 目录
+        index index.html;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # API 反向代理
+    location /api/ {
+        proxy_pass http://localhost:13701;  # 后端地址
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # SSE 支持（流式对话必须）
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+        chunked_transfer_encoding on;
+    }
+}
+```
+
+**方式二：Docker 部署**
+
+```bash
+cd docker
+docker-compose up -d frontend
+```
+
+Docker 会自动构建并部署前端，包含 Nginx 配置。
 
 ### 4. 访问应用
 

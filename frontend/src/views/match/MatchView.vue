@@ -242,7 +242,7 @@
                   text
                   type="success"
                   size="small"
-                  @click="downloadReport(row.report_url)"
+                  @click="downloadReport()"
                 >
                   报告
                 </el-button>
