@@ -10,7 +10,7 @@ services:
     env_file:
       - .env
     ports:
-      - "13701:8000"
+      - "13701:13701"
     volumes:
       - backend_logs:/app/logs
     restart: unless-stopped
