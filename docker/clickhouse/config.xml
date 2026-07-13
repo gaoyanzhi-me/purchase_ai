@@ -9,35 +9,8 @@
         <console>true</console>
     </logger>
 
-    <http_port>8123</http_port>
-    <tcp_port>9000</tcp_port>
-
-    <path>/var/lib/clickhouse/</path>
-    <tmp_path>/var/lib/clickhouse/tmp/</tmp_path>
-    <user_files_path>/var/lib/clickhouse/user_files/</user_files_path>
-
-    <users>
-        <default>
-            <password></password>
-            <profile>default</profile>
-            <quota>default</quota>
-            <access_management>1</access_management>
-        </default>
-        <langfuse>
-            <password>langfuse</password>
-            <profile>default</profile>
-            <quota>default</quota>
-            <access_management>1</access_management>
-        </langfuse>
-    </users>
-
-    <profiles>
-        <default/>
-    </profiles>
-
-    <quotas>
-        <default/>
-    </quotas>
+    <!-- 强制使用 IPv4，避免 IPv6 不支持的问题 -->
+    <listen_host>0.0.0.0</listen_host>
 
     <!-- Built-in ClickHouse Keeper (替代 Zookeeper) -->
     <keeper_server>
