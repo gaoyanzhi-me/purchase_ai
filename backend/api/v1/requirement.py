@@ -1,8 +1,6 @@
 # backend/api/v1/requirement.py
 """需求分析状态持久化 API"""
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, Query
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +15,7 @@ from backend.dto.requirement import (
 )
 from backend.model.session import ChatSession
 from backend.repository.session_repo import SessionRepo
+from backend.utils.time import now
 
 router = APIRouter(prefix="/requirement", tags=["需求分析"])
 
@@ -51,7 +50,7 @@ async def save_requirement_state(
         "markdown_content": request.markdown_content,
         "filled_fields": request.filled_fields,
         "locked": request.locked,
-        "saved_at": datetime.now().isoformat(),
+        "saved_at": now().isoformat(),
     }
 
     await repo.update_requirement_state(request.session_id, state)

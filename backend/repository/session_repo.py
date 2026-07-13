@@ -1,13 +1,13 @@
 # backend/repository/session_repo.py
 """会话 (ChatSession) 数据访问层"""
 
-from datetime import datetime
 from typing import Optional, List
 
 from sqlalchemy import select, update, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.model.session import ChatSession
+from backend.utils.time import now
 
 
 class SessionRepo:
@@ -86,13 +86,12 @@ class SessionRepo:
         self, session_id: str, message: str, message_count_delta: int = 1
     ) -> bool:
         """更新最后一条消息摘要 & 消息计数"""
-        now = datetime.now()
         stmt = (
             update(ChatSession)
             .where(ChatSession.session_id == session_id)
             .values(
                 last_message=message[:200] if message else None,
-                last_message_at=now,
+                last_message_at=now(),
                 message_count=ChatSession.message_count + message_count_delta,
             )
         )

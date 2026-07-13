@@ -7,6 +7,7 @@ from sqlalchemy import String, Integer, BigInteger, DateTime, Boolean, ForeignKe
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 class LoginLog(Base):
@@ -18,7 +19,7 @@ class LoginLog(Base):
     user_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("sys_user.id", ondelete="SET NULL"), nullable=True, comment="用户ID"
     )
-    login_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, comment="登录时间")
+    login_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False, comment="登录时间")
     ip_address: Mapped[str] = mapped_column(String(50), nullable=False, comment="客户端IP")
     user_agent: Mapped[Optional[str]] = mapped_column(String(500), nullable=True, comment="浏览器UA")
     status: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="状态 1-成功 0-失败")

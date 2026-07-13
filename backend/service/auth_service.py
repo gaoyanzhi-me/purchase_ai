@@ -1,6 +1,5 @@
 # backend/service/auth_service.py
 
-from datetime import datetime, timezone
 from typing import Optional, List
 
 from loguru import logger
@@ -28,6 +27,7 @@ from backend.model.user import User
 from backend.repository.login_log_repo import LoginLogRepo
 from backend.repository.user_repo import UserRepo
 from backend.service.auth_redis_service import auth_redis
+from backend.utils.time import now
 from backend.settings import settings
 
 
@@ -277,7 +277,7 @@ class AuthService:
         """记录登录日志（内部方法）"""
         login_log = LoginLog(
             user_id=user_id,
-            login_at=datetime.now(),
+            login_at=now(),
             ip_address=ip_address,
             status=status,
             fail_reason=fail_reason,

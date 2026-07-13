@@ -14,6 +14,7 @@ from sqlalchemy import String, Text, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 def _generate_uuid() -> str:
@@ -44,7 +45,7 @@ class ChatMessage(Base):
         comment="结构化结果数据（需求报告/供应商评估/匹配报告等）"
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, nullable=False, comment="创建时间"
+        DateTime, default=now, nullable=False, comment="创建时间"
     )
 
     def __repr__(self) -> str:

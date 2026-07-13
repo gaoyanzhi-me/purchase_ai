@@ -8,6 +8,7 @@ from sqlalchemy import String, Integer, BigInteger, DateTime, Boolean, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 class Role(Base):
@@ -20,8 +21,8 @@ class Role(Base):
     description: Mapped[Optional[str]] = mapped_column(String(256), comment="角色描述")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="启用状态")
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, comment="租户ID")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, comment="创建时间")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now, comment="更新时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, comment="创建时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, onupdate=now, comment="更新时间")
 
     __table_args__ = (
         Index("idx_role_code", "role_code"),
@@ -40,7 +41,7 @@ class UserRole(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="关联ID")
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, comment="用户ID")
     role_id: Mapped[int] = mapped_column(Integer, nullable=False, comment="角色ID")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, comment="创建时间")
 
     __table_args__ = (
         Index("idx_ur_user_id", "user_id"),

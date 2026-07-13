@@ -1,6 +1,5 @@
 # backend/repository/user_repo.py
 
-from datetime import datetime
 from typing import Optional, List
 
 from sqlalchemy import select
@@ -10,6 +9,7 @@ from backend.model.permission import Permission, RolePermission
 from backend.model.role import Role, UserRole
 from backend.model.user import User
 from backend.repository.base import BaseRepository
+from backend.utils.time import now
 
 
 class UserRepo(BaseRepository[User]):
@@ -57,7 +57,7 @@ class UserRepo(BaseRepository[User]):
     async def update_last_login(self, user_id: int) -> None:
         user = await self.get_by_id(user_id)
         if user:
-            user.last_login_at = datetime.now()
+            user.last_login_at = now()
             await self.db.flush()
 
     async def get_user_roles(self, user_id: int) -> List[str]:

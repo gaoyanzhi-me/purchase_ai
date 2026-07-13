@@ -2,7 +2,6 @@
 
 import os
 import uuid
-from datetime import datetime
 
 from fastapi import APIRouter, UploadFile, File, Depends
 from loguru import logger
@@ -11,6 +10,7 @@ from backend.api.deps import get_current_user
 from backend.core.minio_client import minio_client
 from backend.dto.chat import FileUploadResponse
 from backend.settings import settings
+from backend.utils.time import now
 
 router = APIRouter(prefix="/upload", tags=["文件上传"])
 
@@ -48,7 +48,7 @@ async def upload_file(
 
     # 4. 上传到 MinIO
     file_id = uuid.uuid4().hex[:16]
-    date_prefix = datetime.now().strftime("%Y/%m/%d")
+    date_prefix = now().strftime("%Y/%m/%d")
     object_name = f"{date_prefix}/{file_id}{ext}"
 
     # 推断 MIME 类型

@@ -17,6 +17,7 @@ from backend.model.session import ChatSession
 from backend.repository.chat_message_repo import ChatMessageRepo
 from backend.repository.conversation_memory_repo import ConversationMemoryRepo
 from backend.repository.session_repo import SessionRepo
+from backend.utils.time import now
 
 
 class SessionService:
@@ -32,10 +33,8 @@ class SessionService:
         request: SessionCreateRequest,
     ) -> SessionCreateResponse:
         """创建新会话"""
-        from datetime import datetime
         session_id = str(uuid.uuid4())
         title = request.title or "新对话"
-        now = datetime.now()
 
         chat_session = ChatSession(
             session_id=session_id,
@@ -43,7 +42,7 @@ class SessionService:
             title=title,
             status="active",
             category=request.category or "chat",
-            last_message_at=now,
+            last_message_at=now(),
         )
         await self.session_repo.create(chat_session)
         await self.db.commit()

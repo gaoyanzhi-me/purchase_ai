@@ -9,6 +9,7 @@ from sqlalchemy import BigInteger, String, Date, DateTime, Numeric, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 class Stock(Base):
@@ -31,7 +32,7 @@ class Stock(Base):
     last_outbound_date: Mapped[Optional[date]] = mapped_column(Date, comment="最后出库日期")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active", comment="状态: active/frozen/discontinued")
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="租户 ID")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now, comment="更新时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, onupdate=now, comment="更新时间")
 
     __table_args__ = (
         Index("idx_stock_material_code", "material_code"),
@@ -58,7 +59,7 @@ class StockTransaction(Base):
     operator: Mapped[Optional[str]] = mapped_column(String(64), comment="操作人")
     remark: Mapped[Optional[str]] = mapped_column(String(256), comment="备注")
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False, comment="租户 ID")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, comment="创建时间")
 
     __table_args__ = (
         Index("idx_st_material_code", "material_code"),

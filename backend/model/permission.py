@@ -8,6 +8,7 @@ from sqlalchemy import String, Integer, DateTime, Boolean, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 class Permission(Base):
@@ -23,8 +24,8 @@ class Permission(Base):
     icon: Mapped[Optional[str]] = mapped_column(String(64), comment="菜单图标")
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="排序号")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, comment="启用状态")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, comment="创建时间")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, onupdate=datetime.now, comment="更新时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, comment="创建时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, onupdate=now, comment="更新时间")
 
     __table_args__ = (
         Index("idx_perm_code", "permission_code"),
@@ -44,7 +45,7 @@ class RolePermission(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, comment="关联ID")
     role_id: Mapped[int] = mapped_column(Integer, nullable=False, comment="角色ID")
     permission_id: Mapped[int] = mapped_column(Integer, nullable=False, comment="权限ID")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now, comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=now, comment="创建时间")
 
     __table_args__ = (
         Index("idx_rp_role_id", "role_id"),

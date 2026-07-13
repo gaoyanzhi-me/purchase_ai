@@ -7,6 +7,7 @@ from sqlalchemy import String, Integer, Text, DateTime, BigInteger
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.model.base import Base
+from backend.utils.time import now
 
 
 class ConversationMemory(Base):
@@ -19,7 +20,7 @@ class ConversationMemory(Base):
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, comment="用户ID")
     summary: Mapped[str] = mapped_column(Text, nullable=False, comment="对话摘要")
     keywords: Mapped[Optional[str]] = mapped_column(String(500), nullable=True, comment="关键词（逗号分隔）")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, nullable=False, comment="创建时间")
 
     def __repr__(self) -> str:
         return f"<ConversationMemory(id={self.id}, session_id='{self.session_id}')>"
