@@ -77,9 +77,38 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Langfuse ClickHouse（v3 必需的分析数据库）
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: purchase-langfuse-clickhouse
+    ports:
+      - "13707:8123"
+      - "13708:9000"
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Langfuse Redis（v3 缓存队列）
+  langfuse-redis:
+    image: redis:7-alpine
+    container_name: purchase-langfuse-redis
+    volumes:
+      - langfuse_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   # Langfuse（LLM 可观测性平台）
   langfuse:
-    image: langfuse/langfuse:2
+    image: langfuse/langfuse:latest
     container_name: purchase-langfuse
     ports:
       - "13705:3000"
@@ -88,6 +117,10 @@ services:
     environment:
       # 容器内变量名映射（.env 中加了 LANGFUSE_ 前缀避免命名污染）
       DATABASE_URL: postgresql://${LANGFUSE_DB_USER}:${LANGFUSE_DB_PASSWORD}@langfuse-db:5432/${LANGFUSE_DB_NAME}
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
       NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL}
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET}
       SALT: ${LANGFUSE_SALT}
@@ -96,6 +129,10 @@ services:
       LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME}
     depends_on:
       langfuse-db:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -132,5 +169,7 @@ volumes:
   prometheus_data:
   grafana_data:
   langfuse_db_data:
+  langfuse_clickhouse_data:
+  langfuse_redis_data:
   loki_data:
   backend_logs:

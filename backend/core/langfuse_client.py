@@ -125,7 +125,10 @@ def get_langfuse_handler():
         return None
 
     try:
-        from langfuse.callback import CallbackHandler
+        try:
+            from langfuse.langchain import CallbackHandler
+        except ImportError:
+            from langfuse.callback import CallbackHandler
         return CallbackHandler()
     except Exception as e:
         logger.debug(f"Langfuse CallbackHandler 创建失败: {e}")
@@ -150,11 +153,13 @@ def langfuse_observe(*args, **kwargs):
         return noop_decorator
 
     try:
-        from langfuse.decorators import observe
+        try:
+            from langfuse.decorators import observe
+        except ImportError:
+            from langfuse import observe
         return observe(*args, **kwargs)
-    except ImportError:
-        # langfuse 版本不支持 decorators 模块，返回透传装饰器
-        logger.debug("langfuse.decorators 不可用，跳过装饰器")
+    except (ImportError, AttributeError):
+        logger.debug("langfuse.observe 不可用，跳过装饰器")
         def noop_decorator(func):
             return func
         return noop_decorator
