@@ -81,11 +81,8 @@ services:
     container_name: purchase-langfuse
     ports:
       - "13705:3000"
-    environment:
-      - DATABASE_URL=postgresql://langfuse:langfuse@langfuse-db:5432/langfuse
-      - NEXTAUTH_SECRET=purchase-langfuse-secret-key
-      - NEXTAUTH_URL=http://localhost:13705
-      - SALT=purchase-langfuse-salt
+    env_file:
+      - .env.langfuse
     depends_on:
       langfuse-db:
         condition: service_healthy
