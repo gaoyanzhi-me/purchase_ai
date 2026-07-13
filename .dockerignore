@@ -1,0 +1,68 @@
+# .dockerignore
+# 排除不需要进入 Docker 构建上下文的文件
+
+# ── 虚拟环境 & 包管理 ──
+.venv/
+venv/
+node_modules/
+uv.lock
+
+# ── 版本控制 ──
+.git/
+.gitignore
+
+# ── IDE ──
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── 开发工具 ──
+.claude/
+.workbuddy/
+pytest.ini
+
+# ── 构建产物 ──
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+frontend/dist/
+
+# ── 日志 & 运行时 ──
+logs/
+*.log
+uploads/
+
+# ── 测试文件 ──
+backend/tests/
+test_connection.py
+conftest.py
+
+# ── 开发脚本 ──
+scripts/
+backend/scripts/
+
+# ── 文档（开发期） ──
+docs/
+*.md
+!backend/**/*.md
+
+# ── 开发期杂项 ──
+theme-preview.html
+main.py
+.env
+.env.*
+!.env.example
+
+# ── Docker 自身 ──
+docker/docker-compose.yml
+docker/docker-compose*.yml
+docker/grafana/
+docker/prometheus/
+docker/loki/
+
+# ── OS 杂项 ──
+.DS_Store
+Thumbs.db
+desktop.ini

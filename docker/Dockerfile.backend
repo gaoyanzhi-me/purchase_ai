@@ -17,7 +17,6 @@ RUN pip install --no-cache-dir -e ".[dev]"
 
 # 复制项目代码
 COPY backend/ ./backend/
-COPY .env ./
 
 # 暴露端口
 EXPOSE 8000
