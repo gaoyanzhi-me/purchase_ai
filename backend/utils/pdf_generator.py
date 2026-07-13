@@ -41,26 +41,17 @@ class PDFReportGenerator:
   @page {
     size: A4;
     margin: 2cm;
-    @bottom-center {
-      content: counter(page);
-      font-family: "SimHei", "Microsoft YaHei", sans-serif;
-      font-size: 10px;
-      color: #999;
-    }
   }
   body { font-family: "SimHei", "Microsoft YaHei", "SimSun", sans-serif; font-size: 14px; color: #333; line-height: 1.8; }
   h1 { font-size: 24px; color: #1a1a2e; border-bottom: 2px solid #1a1a2e; padding-bottom: 10px; margin-bottom: 20px; }
-  h2 { font-size: 18px; color: #2d3436; margin-top: 24px; margin-bottom: 12px; page-break-before: always; }
-  h2:first-of-type { page-break-before: avoid; }
+  h2 { font-size: 18px; color: #2d3436; margin-top: 24px; margin-bottom: 12px; }
   .meta { color: #666; font-size: 12px; margin-bottom: 30px; }
   .summary { background: #f8f9fa; padding: 16px; border-radius: 8px; margin-bottom: 20px; }
   .summary .label { font-weight: bold; display: inline-block; width: 100px; }
   .ok { color: #10b981; font-weight: bold; }
   .warning { color: #f59e0b; font-weight: bold; }
   .critical { color: #ef4444; font-weight: bold; }
-  table { width: 100%; border-collapse: collapse; margin: 12px 0 20px 0; page-break-inside: auto; }
-  thead { display: table-header-group; }
-  tr { page-break-inside: avoid; page-break-after: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 20px 0; }
   th { background: #1a1a2e; color: white; padding: 10px 12px; text-align: left; font-size: 13px; }
   td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
   tr:nth-child(even) { background: #f9fafb; }
@@ -69,7 +60,6 @@ class PDFReportGenerator:
   .badge-critical { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
   .actions { margin-top: 20px; }
   .actions li { margin-bottom: 8px; }
-  .page-break { page-break-before: always; }
 </style>
 </head>
 <body>

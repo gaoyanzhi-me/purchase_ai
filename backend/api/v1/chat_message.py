@@ -13,6 +13,7 @@ from backend.dto.chat_message import (
     MessageListResponse,
 )
 from backend.repository.chat_message_repo import ChatMessageRepo
+from backend.repository.session_repo import SessionRepo
 
 router = APIRouter(prefix="/messages", tags=["消息管理"])
 
@@ -65,6 +66,15 @@ async def save_message(
         content=request.content,
         result_data=request.result_data,
     )
+
+    # 更新会话的最后消息时间和消息计数
+    session_repo = SessionRepo(db)
+    await session_repo.update_last_message(
+        session_id=request.session_id,
+        message=request.content,
+        message_count_delta=1,
+    )
+
     await db.commit()
 
     logger.debug(f"消息已保存: session={request.session_id}, role={request.role}")

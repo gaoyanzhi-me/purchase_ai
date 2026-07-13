@@ -6,7 +6,7 @@ services:
       dockerfile: docker/Dockerfile.backend
     container_name: purchase-backend
     env_file:
-      - .env
+      - ../.env
     ports:
       - "13701:13701"
     volumes:

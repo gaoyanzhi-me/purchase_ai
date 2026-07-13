@@ -151,28 +151,33 @@ onSSE('intent', (data: Record<string, unknown>) => {
       }
       const targetCategory = categoryMap[routeInfo.path] || 'chat'
 
-      // 更新会话分类（异步，不阻塞跳转）
-      if (currentSid && targetCategory !== 'chat') {
-        updateSessionCategoryApi(currentSid, targetCategory).catch(err => {
-          console.error('更新会话分类失败:', err)
-        })
-      }
+      // 更新会话分类（等待完成后再跳转，确保标签正确显示）
+      const updateAndRedirect = async () => {
+        if (currentSid && targetCategory !== 'chat') {
+          try {
+            await updateSessionCategoryApi(currentSid, targetCategory)
+          } catch (err) {
+            console.error('更新会话分类失败:', err)
+          }
+        }
 
-      // 跳转
-      if (routeInfo.autoExecute && lastUserMessage) {
-        // 需求分析和供应商评估：携带用户输入和会话 ID，自动执行
-        router.push({
-          path: routeInfo.path,
-          query: {
-            input: lastUserMessage,
-            session_id: currentSid,
-            skip_save_user_msg: 'true',
-          },
-        })
-      } else {
-        // 三单匹配：只跳转，不自动执行
-        router.push(routeInfo.path)
+        // 跳转
+        if (routeInfo.autoExecute && lastUserMessage) {
+          // 需求分析和供应商评估：携带用户输入和会话 ID，自动执行
+          router.push({
+            path: routeInfo.path,
+            query: {
+              input: lastUserMessage,
+              session_id: currentSid,
+              skip_save_user_msg: 'true',
+            },
+          })
+        } else {
+          // 三单匹配：只跳转，不自动执行
+          router.push(routeInfo.path)
+        }
       }
+      updateAndRedirect()
     }
   }
 })

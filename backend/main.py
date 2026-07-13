@@ -54,9 +54,17 @@ async def lifespan(app: FastAPI):
         await conn.run_sync(Base.metadata.create_all)
     logger.info("数据库表初始化完成")
 
+    # 启动时：初始化 GraphManager（必须在事件循环启动后）
+    try:
+        from backend.graph.manager.graph_manager import graph_manager
+        await graph_manager.initialize()
+    except Exception as e:
+        logger.error(f"GraphManager 初始化失败: {e}")
+
     yield
 
     # 关闭时：释放资源
+    from backend.core.redis import close_redis
     await close_redis()
     await engine.dispose()
     logger.info("数据库连接已释放")

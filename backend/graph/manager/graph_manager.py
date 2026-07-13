@@ -20,10 +20,27 @@ class GraphManager:
 
     负责 Main Graph 构建、编译和流式调用。
     Sub Graph 通过 add_node 方式注册为子图。
+
+    注意：必须在应用启动后调用 initialize() 初始化，不能在模块加载时初始化，
+    否则 AsyncRedisSaver 会绑定到错误的事件循环。
     """
 
     def __init__(self):
-        self.main_graph: StateGraph = self._build_main_graph()
+        self.main_graph: StateGraph | None = None
+
+    async def initialize(self):
+        """异步初始化，在 FastAPI lifespan 中调用"""
+        if self.main_graph is None:
+            self.main_graph = self._build_main_graph()
+            # 确保 AsyncRedisSaver.setup() 在正确的事件循环中执行
+            try:
+                saver = self.main_graph.checkpointer
+                if hasattr(saver, 'setup'):
+                    await saver.setup()
+                    logger.info("AsyncRedisSaver.setup() 执行完成")
+            except Exception as e:
+                logger.warning(f"AsyncRedisSaver.setup() 执行失败（非致命）: {e}")
+            logger.info("GraphManager 初始化完成")
 
     def _build_main_graph(self) -> StateGraph:
         """构建 Main Graph"""
@@ -114,6 +131,9 @@ class GraphManager:
         Yields:
             LangGraph streaming events (v2 format)
         """
+        if self.main_graph is None:
+            raise RuntimeError("GraphManager 未初始化，请在应用启动后调用 initialize()")
+
         if business_context is None:
             business_context = {}
 
