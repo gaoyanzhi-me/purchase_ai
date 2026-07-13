@@ -468,6 +468,9 @@ async function doMatch() {
       })
       sessionId.value = sessionRes.session_id
       matchCount.value = 0
+      // 保存 session ID 到 localStorage（仅在创建成功后）
+      localStorage.setItem('match_session_id', sessionId.value)
+      chatStore.currentSessionId = sessionId.value
     }
 
     // 保存用户消息
@@ -677,11 +680,20 @@ onMounted(async () => {
   if (querySessionId) {
     sessionId.value = querySessionId
     chatStore.currentSessionId = querySessionId
+    // 保存到 localStorage
+    localStorage.setItem('match_session_id', querySessionId)
     // 清除 query 参数避免刷新重复执行
     router.replace({ path: '/match' })
   } else if (chatStore.currentSessionId) {
     // 从左侧会话列表选择的session
     sessionId.value = chatStore.currentSessionId
+  } else {
+    // 从 localStorage 恢复 session
+    const savedSid = localStorage.getItem('match_session_id')
+    if (savedSid) {
+      sessionId.value = savedSid
+      chatStore.currentSessionId = savedSid
+    }
   }
   // 加载历史记录
   await fetchHistory()

@@ -283,9 +283,17 @@ function renderStars(rating: number): string {
   return html
 }
 
-// 生成 session ID
-function generateSessionId() {
-  return 'sess_' + Math.random().toString(36).substring(2, 18)
+// 生成 session ID（UUID v4 格式，与后端保持一致）
+function generateSessionId(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  // Fallback: 手动生成 UUID v4
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
 }
 
 // 注册 structured_data 事件处理
@@ -410,7 +418,7 @@ async function loadState(sid: string) {
 }
 
 function newEvaluation() {
-  sessionId.value = generateSessionId()
+  sessionId.value = ''  // 清空 session_id，在 doEvaluate 中会调用 createSessionApi 创建新会话
   stage.value = 'idle'
   evalResult.value = null
   expandedSupplier.value = null
@@ -449,9 +457,7 @@ onMounted(async () => {
     await loadState(savedSid)
     supplierStore.setCurrentSessionId(savedSid)
   }
-  if (!sessionId.value) {
-    sessionId.value = generateSessionId()
-  }
+  // 注意：不在这里生成 session_id，而是在 doEvaluate 中调用 createSessionApi 创建
 })
 
 // ===== 计算属性 =====
@@ -493,6 +499,9 @@ async function doEvaluate(skipSaveUserMsg = false) {
         category: 'supplier',
       })
       sessionId.value = sessionRes.session_id
+      // 保存 session ID 到 localStorage（仅在创建成功后）
+      localStorage.setItem('supplier_session_id', sessionId.value)
+      supplierStore.setCurrentSessionId(sessionId.value)
     } catch (e) {
       console.error('创建会话失败:', e)
       ElMessage.error('创建会话失败')
@@ -500,10 +509,6 @@ async function doEvaluate(skipSaveUserMsg = false) {
       return
     }
   }
-
-  // 保存 session ID 到 localStorage
-  localStorage.setItem('supplier_session_id', sessionId.value)
-  supplierStore.setCurrentSessionId(sessionId.value)
 
   // 保存用户消息（仅在非跳转场景，避免重复保存）
   if (!skipSaveUserMsg) {
