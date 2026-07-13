@@ -77,7 +77,7 @@ services:
 
   # Langfuse（LLM 可观测性平台）
   langfuse:
-    image: langfuse/langfuse:latest
+    image: langfuse/langfuse:2
     container_name: purchase-langfuse
     ports:
       - "13705:3000"
