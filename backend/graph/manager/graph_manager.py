@@ -1,13 +1,18 @@
 # backend/graph/manager/graph_manager.py
 
+import time
 from typing import AsyncGenerator, Dict, Any
 
 from langchain_core.messages import HumanMessage
 from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
+from backend.core.log_config import get_structlog
+from backend.core.metrics import graph_requests_total, graph_duration_seconds
 from backend.graph.checkpoint.checkpoint_config import create_redis_saver
 from backend.graph.state import MainGraphState
+
+slog = get_structlog(__name__)
 
 
 class GraphManager:
@@ -111,6 +116,17 @@ class GraphManager:
         """
         if business_context is None:
             business_context = {}
+
+        start = time.time()
+        intent = business_context.get("intent", "")
+        slog.info("graph_stream_start",
+            session_id=session_id,
+            user_id=str(user_id),
+            tenant_id=tenant_id,
+            intent=intent or "auto",
+            input_chars=len(user_input),
+        )
+
         initial_state: MainGraphState = {
             "session_id": session_id,
             "user_id": str(user_id),
@@ -140,12 +156,28 @@ class GraphManager:
             }
         }
 
+        event_count = 0
         async for event in self.main_graph.astream_events(
             initial_state,
             config=config,
             version="v2",
         ):
+            event_count += 1
             yield event
+
+        latency_s = time.time() - start
+        latency_ms = latency_s * 1000
+        slog.info("graph_stream_end",
+            session_id=session_id,
+            user_id=str(user_id),
+            tenant_id=tenant_id,
+            intent=intent or "auto",
+            event_count=event_count,
+            latency_ms=round(latency_ms, 1),
+        )
+        # Prometheus 指标
+        graph_requests_total.labels(status="success").inc()
+        graph_duration_seconds.observe(latency_s)
 
 
 # 全局单例

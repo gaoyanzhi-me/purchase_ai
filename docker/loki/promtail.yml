@@ -1,0 +1,88 @@
+# Promtail 配置文件
+# 采集后端服务的日志文件，推送到 Loki
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # 采集 structlog 结构化 JSON 日志
+  - job_name: structured-logs
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: purchase-backend
+          log_type: structured
+          __path__: /var/log/purchase/structured_*.log
+
+    pipeline_stages:
+      # JSON 解析
+      - json:
+          expressions:
+            event: event
+            level: level
+            request_id: request_id
+            model: model
+            doc_type: doc_type
+            server: server
+            tool: tool
+            status: status
+            intent: intent
+            session_id: session_id
+            user_id: user_id
+            latency_ms: latency_ms
+            message: event
+
+      # 设置标签
+      - labels:
+          event:
+          level:
+          model:
+          doc_type:
+          status:
+          intent:
+
+      # 时间戳解析
+      - timestamp:
+          source: timestamp
+          format: "2006-01-02T15:04:05.999999Z07:00"
+          fallback_formats:
+            - "2006-01-02T15:04:05Z07:00"
+
+  # 采集 Loguru 文本日志
+  - job_name: text-logs
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: purchase-backend
+          log_type: text
+          __path__: /var/log/purchase/purchase_platform_*.log
+
+    pipeline_stages:
+      # 正则解析 Loguru 文本格式: 2026-07-13 10:30:15 | INFO     | module:func:line | message
+      - regex:
+          expression: '^(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \| (?P<level>\w+)\s+\| (?P<module>[^:]+):(?P<function>[^:]+):(?P<line>\d+) \| (?P<message>.*)$'
+
+      # 设置标签
+      - labels:
+          level:
+
+      # 时间戳解析
+      - timestamp:
+          source: timestamp
+          format: "2006-01-02 15:04:05"
+
+      # 提取 request_id（如果消息中包含）
+      - regex:
+          expression: 'request_id=(?P<request_id>[a-f0-9-]+)'
+
+      - labels:
+          request_id:

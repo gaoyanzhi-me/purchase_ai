@@ -28,6 +28,7 @@ from backend.core.database import engine
 from backend.core.error_codes import ErrorCodes, HTTP_STATUS_MAP
 from backend.core.exceptions import BusinessException
 from backend.core.log_config import setup_logging
+from backend.core.metrics import get_metrics_response
 from backend.middleware.cors_middleware import setup_cors
 from backend.middleware.log_middleware import log_middleware
 from backend.middleware.request_id_middleware import RequestIDMiddleware
@@ -120,6 +121,14 @@ app.include_router(api_router, prefix="/api/v1")
 async def health_check():
     """健康检查"""
     return {"code": 0, "message": "ok", "data": {"status": "healthy"}}
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus 指标端点"""
+    from fastapi.responses import Response
+    content, media_type = get_metrics_response()
+    return Response(content=content, media_type=media_type)
 
 
 if __name__ == "__main__":

@@ -79,6 +79,14 @@ class Settings(BaseSettings):
     idempotent_enabled: bool = True
     idempotent_ttl: int = 300  # 幂等缓存 TTL（秒），默认 5 分钟
 
+    # Langfuse（LLM 可观测性）
+    langfuse_enabled: bool = False
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "http://localhost:3000"
+    langfuse_tracing_enabled: bool = True
+    langfuse_debug: bool = False
+
     model_config = {
         "env_file": str(PROJECT_ROOT / ".env"),
         "env_file_encoding": "utf-8",

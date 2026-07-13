@@ -1,0 +1,215 @@
+# Grafana 告警规则配置
+# 基于 Prometheus 指标的自动告警
+
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Purchase AI Agent 告警
+    folder: purchase-ai
+    interval: 1m
+    rules:
+      # 1. LLM 错误率过高
+      - uid: llm-error-rate-high
+        title: "LLM 调用错误率过高"
+        condition: threshold
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(rate(llm_requests_total{status="error"}[5m])) / sum(rate(llm_requests_total[5m]))'
+              refId: A
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              refId: threshold
+              conditions:
+                - evaluator:
+                    params: [0.1]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "LLM 调用错误率超过 10%"
+          description: "过去 5 分钟内 LLM 调用错误率 {{ $value | humanizePercentage }}，请检查 MiMo API 或网络状态。"
+        labels:
+          severity: critical
+          service: llm
+
+      # 2. LLM P99 延迟过高
+      - uid: llm-latency-high
+        title: "LLM P99 延迟过高"
+        condition: threshold
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'histogram_quantile(0.99, sum(rate(llm_request_duration_seconds_bucket[5m])) by (le))'
+              refId: A
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              refId: threshold
+              conditions:
+                - evaluator:
+                    params: [30]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "LLM P99 延迟超过 30 秒"
+          description: "LLM P99 延迟为 {{ $value | humanizeDuration }}，请检查模型服务状态。"
+        labels:
+          severity: warning
+          service: llm
+
+      # 3. HTTP 5xx 错误率过高
+      - uid: http-5xx-rate
+        title: "HTTP 5xx 错误率过高"
+        condition: threshold
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))'
+              refId: A
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              refId: threshold
+              conditions:
+                - evaluator:
+                    params: [0.05]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+        noDataState: OK
+        execErrState: Alerting
+        for: 3m
+        annotations:
+          summary: "HTTP 5xx 错误率超过 5%"
+          description: "过去 5 分钟内 5xx 错误率 {{ $value | humanizePercentage }}，请检查后端服务健康状态。"
+        labels:
+          severity: critical
+          service: backend
+
+      # 4. MCP 工具熔断器打开
+      - uid: mcp-circuit-breaker-open
+        title: "MCP 工具熔断器已打开"
+        condition: threshold
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(mcp_tool_requests_total{status="error"}) by (tool) > 10'
+              refId: A
+          - refId: threshold
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              refId: threshold
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "MCP 工具 {{ $labels.tool }} 错误数过多"
+          description: "MCP 工具 {{ $labels.tool }} 在短时间内错误数超过阈值，可能触发熔断。"
+        labels:
+          severity: warning
+          service: mcp
+
+      # 5. Graph 执行延迟过高
+      - uid: graph-latency-high
+        title: "Graph 执行 P95 延迟过高"
+        condition: threshold
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'histogram_quantile(0.95, sum(rate(graph_duration_seconds_bucket[5m])) by (le))'
+              refId: A
+          - refId: threshold
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              refId: threshold
+              conditions:
+                - evaluator:
+                    params: [60]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Graph 执行 P95 延迟超过 60 秒"
+          description: "Graph 执行 P95 延迟为 {{ $value | humanizeDuration }}，请检查子图节点或 MCP 工具性能。"
+        labels:
+          severity: warning
+          service: graph

@@ -5,12 +5,18 @@ import json
 import os
 import re
 import tempfile
+import time
 from typing import Dict, Any, Optional
 
 from loguru import logger
 from openai import OpenAI
 
+from backend.core.langfuse_client import langfuse_observe
+from backend.core.log_config import get_structlog
+from backend.core.metrics import vlm_requests_total, vlm_request_duration_seconds, vlm_tokens_total
 from backend.settings import settings
+
+slog = get_structlog(__name__)
 
 
 class VLMClient:
@@ -41,6 +47,7 @@ class VLMClient:
             )
         return self._client
 
+    @langfuse_observe(as_type="generation", name="vlm_parse_document")
     async def parse_document(
         self, file_path: str, doc_type: str
     ) -> Dict[str, Any]:
@@ -130,6 +137,7 @@ class VLMClient:
             ]
 
             # 4. 调用视觉模型
+            start = time.time()
             response = self.client.chat.completions.create(
                 model=settings.vlm_model,
                 messages=messages,
@@ -137,17 +145,47 @@ class VLMClient:
                 max_tokens=2048,
                 response_format={"type": "json_object"},
             )
+            latency_s = time.time() - start
+            latency_ms = latency_s * 1000
             content = response.choices[0].message.content
             result = self._parse_json_response(content)
+            total_tokens = response.usage.total_tokens if response.usage else 0
+            _model = settings.vlm_model
             logger.info(
                 f"VLM 解析完成: {doc_type}, "
                 f"提取字段 {len(result)}个, "
-                f"tokens={response.usage.total_tokens}"
+                f"tokens={total_tokens}"
             )
+            slog.info("vlm_parse",
+                model=_model,
+                doc_type=doc_type,
+                file_size_mb=round(file_size_mb, 2),
+                field_count=len(result),
+                total_tokens=total_tokens,
+                latency_ms=round(latency_ms, 1),
+                status="success",
+            )
+            # Prometheus 指标
+            vlm_requests_total.labels(model=_model, doc_type=doc_type, status="success").inc()
+            vlm_request_duration_seconds.labels(model=_model, doc_type=doc_type).observe(latency_s)
+            if total_tokens:
+                vlm_tokens_total.labels(model=_model).inc(total_tokens)
             return result
 
         except Exception as e:
+            latency_s = (time.time() - start) if 'start' in dir() else 0
+            latency_ms = latency_s * 1000
+            _model = settings.vlm_model
             logger.error(f"VLM 解析失败: {doc_type}, {e}")
+            slog.error("vlm_parse",
+                model=_model,
+                doc_type=doc_type,
+                latency_ms=round(latency_ms, 1),
+                status="error",
+                error=str(e),
+            )
+            vlm_requests_total.labels(model=_model, doc_type=doc_type, status="error").inc()
+            vlm_request_duration_seconds.labels(model=_model, doc_type=doc_type).observe(latency_s)
             raise
         finally:
             # 清理临时文件
@@ -157,6 +195,7 @@ class VLMClient:
                 except OSError:
                     pass
 
+    @langfuse_observe(as_type="generation", name="vlm_identify_document_type")
     async def identify_document_type(
         self, file_path: str
     ) -> Dict[str, Any]:
@@ -237,6 +276,7 @@ class VLMClient:
                 },
             ]
 
+            start = time.time()
             response = self.client.chat.completions.create(
                 model=settings.vlm_model,
                 messages=messages,
@@ -244,6 +284,7 @@ class VLMClient:
                 max_tokens=256,
                 response_format={"type": "json_object"},
             )
+            latency_ms = (time.time() - start) * 1000
 
             content = response.choices[0].message.content
             result = self._parse_json_response(content)
@@ -256,10 +297,21 @@ class VLMClient:
             confidence = float(result.get("confidence", 0) or 0)
             reason = result.get("reason", "")
 
+            _model = settings.vlm_model
+            latency_s = latency_ms / 1000
             logger.info(
                 f"[类型识别] {file_path} → {doc_type} "
                 f"(置信度: {confidence:.0%}, 依据: {reason})"
             )
+            slog.info("vlm_identify",
+                model=_model,
+                doc_type=doc_type,
+                confidence=round(confidence, 2),
+                latency_ms=round(latency_ms, 1),
+                status="success",
+            )
+            vlm_requests_total.labels(model=_model, doc_type=doc_type, status="success").inc()
+            vlm_request_duration_seconds.labels(model=_model, doc_type=doc_type).observe(latency_s)
 
             return {
                 "doc_type": doc_type,
@@ -268,7 +320,18 @@ class VLMClient:
             }
 
         except Exception as e:
+            latency_s = ((time.time() - start) if 'start' in dir() else 0)
+            latency_ms = latency_s * 1000
+            _model = settings.vlm_model
             logger.error(f"[类型识别] 识别失败: {e}")
+            slog.error("vlm_identify",
+                model=_model,
+                latency_ms=round(latency_ms, 1),
+                status="error",
+                error=str(e),
+            )
+            vlm_requests_total.labels(model=_model, doc_type="identify", status="error").inc()
+            vlm_request_duration_seconds.labels(model=_model, doc_type="identify").observe(latency_s)
             return {"doc_type": "unknown", "confidence": 0, "reason": f"识别失败: {str(e)}"}
         finally:
             if is_temp and os.path.exists(file_path):

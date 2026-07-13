@@ -1,82 +1,18 @@
 version: "3.8"
 
 services:
-  # MySQL 数据库
-  mysql:
-    image: mysql:8.0
-    container_name: purchase-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-your_password}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-purchase_platform}
-      MYSQL_CHARACTER_SET_SERVER: utf8mb4
-      MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  # Redis 缓存
-  redis:
-    image: redis:7-alpine
-    container_name: purchase-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  # MinIO 对象存储
-  minio:
-    image: minio/minio:latest
-    container_name: purchase-minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-    ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   # 后端服务
   backend:
     build:
       context: .
       dockerfile: docker/Dockerfile.backend
     container_name: purchase-backend
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
     env_file:
       - .env
-    environment:
-      MYSQL_HOST: mysql
-      REDIS_HOST: redis
-      MINIO_ENDPOINT: minio:9000
     ports:
-      - "8000:8000"
+      - "13701:8000"
+    volumes:
+      - backend_logs:/app/logs
     restart: unless-stopped
 
   # 前端服务
@@ -88,10 +24,107 @@ services:
     depends_on:
       - backend
     ports:
-      - "80:80"
+      - "13702:80"
+    restart: unless-stopped
+
+  # Prometheus 监控
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: purchase-prometheus
+    ports:
+      - "13703:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+
+  # Grafana 可视化
+  grafana:
+    image: grafana/grafana:latest
+    container_name: purchase-grafana
+    ports:
+      - "13704:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  # Langfuse DB（LLM 可观测性数据库）
+  langfuse-db:
+    image: postgres:15-alpine
+    container_name: purchase-langfuse-db
+    environment:
+      - POSTGRES_USER=langfuse
+      - POSTGRES_PASSWORD=langfuse
+      - POSTGRES_DB=langfuse
+    volumes:
+      - langfuse_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Langfuse（LLM 可观测性平台）
+  langfuse:
+    image: langfuse/langfuse:latest
+    container_name: purchase-langfuse
+    ports:
+      - "13705:3000"
+    environment:
+      - DATABASE_URL=postgresql://langfuse:langfuse@langfuse-db:5432/langfuse
+      - NEXTAUTH_SECRET=purchase-langfuse-secret-key
+      - NEXTAUTH_URL=http://localhost:13705
+      - SALT=purchase-langfuse-salt
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Loki（日志聚合引擎）
+  loki:
+    image: grafana/loki:latest
+    container_name: purchase-loki
+    ports:
+      - "13706:3100"
+    volumes:
+      - ./loki/loki.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --output-document=- http://localhost:3100/ready | grep -q ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Promtail（日志采集 Agent）
+  promtail:
+    image: grafana/promtail:latest
+    container_name: purchase-promtail
+    volumes:
+      - ./loki/promtail.yml:/etc/promtail/config.yml:ro
+      - backend_logs:/var/log/purchase:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
     restart: unless-stopped
 
 volumes:
-  mysql_data:
-  redis_data:
-  minio_data:
+  prometheus_data:
+  grafana_data:
+  langfuse_db_data:
+  loki_data:
+  backend_logs:

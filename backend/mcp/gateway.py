@@ -8,8 +8,12 @@ from typing import Dict, Any, List, Optional
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.log_config import get_structlog
+from backend.core.metrics import mcp_tool_requests_total, mcp_tool_duration_seconds, mcp_tool_cache_hits_total
 from backend.mcp.cache import MCPCacheManager
 from backend.mcp.rate_limiter import MCPRateLimiter
+
+slog = get_structlog(__name__)
 
 
 class ToolCallStatus(str, Enum):
@@ -190,7 +194,19 @@ class MCPGateway:
             )
             if cached is not None:
                 elapsed = (datetime.now() - start).total_seconds() * 1000
+                elapsed_s = elapsed / 1000
                 logger.debug(f"缓存命中: {full_name}")
+                slog.info("mcp_tool_call",
+                    server=call.server_name,
+                    tool=call.tool_name,
+                    status="cache_hit",
+                    elapsed_ms=round(elapsed, 1),
+                    from_cache=True,
+                )
+                # Prometheus 指标
+                mcp_tool_requests_total.labels(server=call.server_name, tool=call.tool_name, status="cache_hit").inc()
+                mcp_tool_duration_seconds.labels(server=call.server_name, tool=call.tool_name).observe(elapsed_s)
+                mcp_tool_cache_hits_total.labels(server=call.server_name, tool=call.tool_name).inc()
                 return MCPToolResponse(
                     server_name=call.server_name,
                     tool_name=call.tool_name,
@@ -205,7 +221,19 @@ class MCPGateway:
         try:
             result = await tool.invoke_with_retry(call.params, db=db)
             elapsed = (datetime.now() - start).total_seconds() * 1000
+            elapsed_s = elapsed / 1000
             logger.info(f"MCP 调用成功: {full_name}, 耗时={elapsed:.0f}ms")
+            slog.info("mcp_tool_call",
+                server=call.server_name,
+                tool=call.tool_name,
+                status="success",
+                elapsed_ms=round(elapsed, 1),
+                from_cache=False,
+                user_id=call.caller_user_id,
+            )
+            # Prometheus 指标
+            mcp_tool_requests_total.labels(server=call.server_name, tool=call.tool_name, status="success").inc()
+            mcp_tool_duration_seconds.labels(server=call.server_name, tool=call.tool_name).observe(elapsed_s)
 
             # 6. 写入缓存
             if tool.should_cache() and self._cache:
@@ -224,7 +252,19 @@ class MCPGateway:
             )
         except Exception as e:
             elapsed = (datetime.now() - start).total_seconds() * 1000
+            elapsed_s = elapsed / 1000
             logger.error(f"MCP 调用失败: {full_name}, error={e}")
+            slog.error("mcp_tool_call",
+                server=call.server_name,
+                tool=call.tool_name,
+                status="error",
+                elapsed_ms=round(elapsed, 1),
+                error=str(e),
+                user_id=call.caller_user_id,
+            )
+            # Prometheus 指标
+            mcp_tool_requests_total.labels(server=call.server_name, tool=call.tool_name, status="error").inc()
+            mcp_tool_duration_seconds.labels(server=call.server_name, tool=call.tool_name).observe(elapsed_s)
             return MCPToolResponse(
                 server_name=call.server_name,
                 tool_name=call.tool_name,

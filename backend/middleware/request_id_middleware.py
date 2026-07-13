@@ -36,6 +36,7 @@ import time
 import uuid
 from typing import Optional
 
+import structlog
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -63,8 +64,12 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         request_id = self._get_or_generate_request_id(request)
         request.state.request_id = request_id
 
-        # 2. 日志关联
+        # 2. 日志关联（Loguru + structlog）
         with logger.contextualize(request_id=request_id):
+            # 将 request_id 绑定到 structlog 上下文，供所有 structlog 日志自动携带
+            structlog.contextvars.clear_contextvars()
+            structlog.contextvars.bind_contextvars(request_id=request_id)
+
             logger.debug(
                 f"{request.method} {request.url.path} "
                 f"client={request.client.host if request.client else 'unknown'}"

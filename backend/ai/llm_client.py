@@ -1,13 +1,22 @@
 # backend/ai/llm_client.py
 
+import time
 from typing import Optional, AsyncGenerator, Dict, Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_openai import ChatOpenAI
 from loguru import logger
 
+from backend.core.langfuse_client import get_langfuse_handler
+from backend.core.log_config import get_structlog
+from backend.core.metrics import (
+    llm_requests_total, llm_tokens_total, llm_request_duration_seconds,
+    graph_intent_total,
+)
 from backend.prompt.loader import prompt_loader
 from backend.settings import settings
+
+slog = get_structlog(__name__)
 
 
 class LLMClient:
@@ -64,14 +73,50 @@ class LLMClient:
         Returns:
             LLM 回复文本
         """
+        start = time.time()
         try:
             model = self._get_model(temperature=temperature, max_tokens=max_tokens)
-            response = await model.ainvoke(messages)
+            # Langfuse callback（未启用时 handler 为 None，不影响调用）
+            callbacks = []
+            handler = get_langfuse_handler()
+            if handler:
+                callbacks.append(handler)
+            response = await model.ainvoke(messages, config={"callbacks": callbacks} if callbacks else {})
             content = response.content if hasattr(response, "content") else str(response)
+            latency_s = time.time() - start
+            latency_ms = latency_s * 1000
             logger.debug(f"LLM 同步调用完成: {len(content)} 字符")
+            slog.info("llm_call",
+                model=settings.llm_default_model,
+                input_chars=sum(len(m.get("content", "")) for m in messages),
+                output_chars=len(content),
+                latency_ms=round(latency_ms, 1),
+                status="success",
+            )
+            # Prometheus 指标
+            _model = settings.llm_default_model
+            llm_requests_total.labels(model=_model, type="chat", status="success").inc()
+            llm_request_duration_seconds.labels(model=_model, type="chat").observe(latency_s)
+            # 尝试提取 token 用量
+            if hasattr(response, "usage") and response.usage:
+                usage = response.usage
+                if hasattr(usage, "input_tokens") and usage.input_tokens:
+                    llm_tokens_total.labels(model=_model, direction="input").inc(usage.input_tokens)
+                if hasattr(usage, "output_tokens") and usage.output_tokens:
+                    llm_tokens_total.labels(model=_model, direction="output").inc(usage.output_tokens)
             return content
         except Exception as e:
+            latency_s = time.time() - start
+            latency_ms = latency_s * 1000
             logger.error(f"LLM 同步调用失败: {e}")
+            slog.error("llm_call",
+                model=settings.llm_default_model,
+                latency_ms=round(latency_ms, 1),
+                status="error",
+                error=str(e),
+            )
+            llm_requests_total.labels(model=settings.llm_default_model, type="chat", status="error").inc()
+            llm_request_duration_seconds.labels(model=settings.llm_default_model, type="chat").observe(latency_s)
             raise
 
     async def chat_stream(
@@ -90,16 +135,46 @@ class LLMClient:
         Yields:
             每个 token 的文本片段
         """
+        start = time.time()
+        total_chars = 0
+        _model = settings.llm_default_model
         try:
             model = self._create_streaming_model(
                 temperature=temperature, max_tokens=max_tokens
             )
-            async for chunk in model.astream(messages):
+            # Langfuse callback
+            callbacks = []
+            handler = get_langfuse_handler()
+            if handler:
+                callbacks.append(handler)
+            async for chunk in model.astream(messages, config={"callbacks": callbacks} if callbacks else {}):
                 content = chunk.content if hasattr(chunk, "content") else ""
                 if content:
+                    total_chars += len(content)
                     yield content
+            latency_s = time.time() - start
+            latency_ms = latency_s * 1000
+            slog.info("llm_stream_call",
+                model=_model,
+                input_chars=sum(len(m.get("content", "")) for m in messages),
+                output_chars=total_chars,
+                latency_ms=round(latency_ms, 1),
+                status="success",
+            )
+            llm_requests_total.labels(model=_model, type="stream", status="success").inc()
+            llm_request_duration_seconds.labels(model=_model, type="stream").observe(latency_s)
         except Exception as e:
+            latency_s = time.time() - start
+            latency_ms = latency_s * 1000
             logger.error(f"LLM 流式调用失败: {e}")
+            slog.error("llm_stream_call",
+                model=_model,
+                latency_ms=round(latency_ms, 1),
+                status="error",
+                error=str(e),
+            )
+            llm_requests_total.labels(model=_model, type="stream", status="error").inc()
+            llm_request_duration_seconds.labels(model=_model, type="stream").observe(latency_s)
             raise
 
     async def classify_intent(self, user_input: str) -> Dict[str, Any]:
@@ -124,6 +199,8 @@ class LLMClient:
             # 优先解析 LLM 返回的 JSON
             intent, confidence = self._parse_intent_json(response)
             if intent:
+                slog.info("intent_classified", intent=intent, confidence=confidence, method="llm_json")
+                graph_intent_total.labels(intent=intent, method="llm_json").inc()
                 return {"intent": intent, "confidence": confidence}
 
             # JSON 解析失败，回退到字符串匹配
@@ -131,18 +208,30 @@ class LLMClient:
             response_lower = response.strip().lower()
 
             if "three_way_match" in response_lower or "三单" in response_lower or "threeway" in response_lower:
+                slog.info("intent_classified", intent="three_way_match", confidence=0.9, method="llm_string")
+                graph_intent_total.labels(intent="three_way_match", method="llm_string").inc()
                 return {"intent": "three_way_match", "confidence": 0.9}
             elif "requirement" in response_lower or "需求" in response_lower:
+                slog.info("intent_classified", intent="requirement", confidence=0.9, method="llm_string")
+                graph_intent_total.labels(intent="requirement", method="llm_string").inc()
                 return {"intent": "requirement", "confidence": 0.9}
             elif "supplier" in response_lower or "供应商" in response_lower:
+                slog.info("intent_classified", intent="supplier", confidence=0.9, method="llm_string")
+                graph_intent_total.labels(intent="supplier", method="llm_string").inc()
                 return {"intent": "supplier", "confidence": 0.9}
             else:
                 logger.warning(f"LLM 意图分类无法解析: '{response}'，回退关键词匹配")
-                return self._fallback_intent(user_input)
+                result = self._fallback_intent(user_input)
+                slog.info("intent_classified", intent=result["intent"], confidence=result["confidence"], method="fallback")
+                graph_intent_total.labels(intent=result["intent"], method="fallback").inc()
+                return result
 
         except Exception as e:
             logger.error(f"LLM 意图分类失败: {e}，回退关键词匹配")
-            return self._fallback_intent(user_input)
+            result = self._fallback_intent(user_input)
+            slog.info("intent_classified", intent=result["intent"], confidence=result["confidence"], method="fallback_error")
+            graph_intent_total.labels(intent=result["intent"], method="fallback_error").inc()
+            return result
 
     @staticmethod
     def _parse_intent_json(response: str) -> tuple[str, float]:

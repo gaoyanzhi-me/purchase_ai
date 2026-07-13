@@ -13,7 +13,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:13666',
+        target: 'http://localhost:13701',
         changeOrigin: true,
         // SSE 代理：禁用缓冲，确保流式数据即时转发
         configure: (proxy) => {
