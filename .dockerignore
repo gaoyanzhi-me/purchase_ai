@@ -27,7 +27,16 @@ __pycache__/
 *.py[cod]
 *.pyo
 .pytest_cache/
-frontend/dist/
+
+# ── 前端源码（本地打包，不需要进入构建上下文）──
+frontend/src/
+frontend/node_modules/
+frontend/package.json
+frontend/package-lock.json
+frontend/tsconfig*.json
+frontend/vite.config.ts
+frontend/index.html
+frontend/env.d.ts
 
 # ── 日志 & 运行时 ──
 logs/
