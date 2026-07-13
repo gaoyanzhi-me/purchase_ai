@@ -147,22 +147,37 @@ class LLMClient:
             handler = get_langfuse_handler()
             if handler:
                 callbacks.append(handler)
-            async for chunk in model.astream(messages, config={"callbacks": callbacks} if callbacks else {}):
-                content = chunk.content if hasattr(chunk, "content") else ""
-                if content:
-                    total_chars += len(content)
-                    yield content
+            input_tokens = 0
+            output_tokens = 0
+            async for event in model.astream_events(messages, config={"callbacks": callbacks} if callbacks else {}, version="v2"):
+                if event["event"] == "on_chat_model_stream":
+                    content = event["data"]["chunk"].content if hasattr(event["data"]["chunk"], "content") else ""
+                    if content:
+                        total_chars += len(content)
+                        yield content
+                elif event["event"] == "on_chat_model_end":
+                    output = event["data"]["output"]
+                    if hasattr(output, "usage_metadata") and output.usage_metadata:
+                        um = output.usage_metadata
+                        input_tokens = um.get("input_tokens", 0) or 0
+                        output_tokens = um.get("output_tokens", 0) or 0
             latency_s = time.time() - start
             latency_ms = latency_s * 1000
             slog.info("llm_stream_call",
                 model=_model,
                 input_chars=sum(len(m.get("content", "")) for m in messages),
                 output_chars=total_chars,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
                 latency_ms=round(latency_ms, 1),
                 status="success",
             )
             llm_requests_total.labels(model=_model, type="stream", status="success").inc()
             llm_request_duration_seconds.labels(model=_model, type="stream").observe(latency_s)
+            if input_tokens:
+                llm_tokens_total.labels(model=_model, direction="input").inc(input_tokens)
+            if output_tokens:
+                llm_tokens_total.labels(model=_model, direction="output").inc(output_tokens)
         except Exception as e:
             latency_s = time.time() - start
             latency_ms = latency_s * 1000

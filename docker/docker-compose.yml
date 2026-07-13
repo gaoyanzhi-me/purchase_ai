@@ -84,10 +84,12 @@ services:
     ports:
       - "13707:8123"
       - "13708:9000"
+      - "13709:9181"
     volumes:
       - langfuse_clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/config.xml:/etc/clickhouse-server/config.d/override.xml:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      test: ["CMD-SHELL", "clickhouse-client --user langfuse --password langfuse --query 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -119,6 +121,8 @@ services:
       DATABASE_URL: postgresql://${LANGFUSE_DB_USER}:${LANGFUSE_DB_PASSWORD}@langfuse-db:5432/${LANGFUSE_DB_NAME}
       CLICKHOUSE_URL: http://langfuse-clickhouse:8123
       CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: langfuse
       REDIS_HOST: langfuse-redis
       REDIS_PORT: "6379"
       NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL}

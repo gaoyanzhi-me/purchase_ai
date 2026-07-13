@@ -1,0 +1,89 @@
+<clickhouse>
+    <!-- 自动创建 langfuse 数据库 -->
+    <databases>
+        <langfuse/>
+    </databases>
+
+    <logger>
+        <level>warning</level>
+        <console>true</console>
+    </logger>
+
+    <http_port>8123</http_port>
+    <tcp_port>9000</tcp_port>
+
+    <path>/var/lib/clickhouse/</path>
+    <tmp_path>/var/lib/clickhouse/tmp/</tmp_path>
+    <user_files_path>/var/lib/clickhouse/user_files/</user_files_path>
+
+    <users>
+        <default>
+            <password></password>
+            <profile>default</profile>
+            <quota>default</quota>
+            <access_management>1</access_management>
+        </default>
+        <langfuse>
+            <password>langfuse</password>
+            <profile>default</profile>
+            <quota>default</quota>
+            <access_management>1</access_management>
+        </langfuse>
+    </users>
+
+    <profiles>
+        <default/>
+    </profiles>
+
+    <quotas>
+        <default/>
+    </quotas>
+
+    <!-- Built-in ClickHouse Keeper (替代 Zookeeper) -->
+    <keeper_server>
+        <tcp_port>9181</tcp_port>
+        <server_id>1</server_id>
+        <log_storage_path>/var/lib/clickhouse/keeper/log/</log_storage_path>
+        <snapshot_storage_path>/var/lib/clickhouse/keeper/snapshots/</snapshot_storage_path>
+
+        <coordination_settings>
+            <operation_timeout_ms>10000</operation_timeout_ms>
+            <session_timeout_ms>30000</session_timeout_ms>
+            <raft_logs_level>warning</raft_logs_level>
+        </coordination_settings>
+
+        <raft_configuration>
+            <server>
+                <id>1</id>
+                <hostname>langfuse-clickhouse</hostname>
+                <port>9234</port>
+            </server>
+        </raft_configuration>
+    </keeper_server>
+
+    <!-- Zookeeper 指向内置 Keeper -->
+    <zookeeper>
+        <node>
+            <host>langfuse-clickhouse</host>
+            <port>9181</port>
+        </node>
+    </zookeeper>
+
+    <!-- 默认集群（单节点） -->
+    <remote_servers>
+        <default>
+            <shard>
+                <replica>
+                    <host>langfuse-clickhouse</host>
+                    <port>9000</port>
+                </replica>
+            </shard>
+        </default>
+    </remote_servers>
+
+    <macros>
+        <cluster>default</cluster>
+        <shard>01</shard>
+        <replica>01</replica>
+    </macros>
+</clickhouse>
