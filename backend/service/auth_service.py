@@ -27,7 +27,7 @@ from backend.model.user import User
 from backend.repository.login_log_repo import LoginLogRepo
 from backend.repository.user_repo import UserRepo
 from backend.service.auth_redis_service import auth_redis
-from backend.utils.time import now
+from backend.utils.time import now, timestamp
 from backend.settings import settings
 
 
@@ -222,7 +222,7 @@ class AuthService:
             # 计算剩余有效时间并加入黑名单
             if payload and "exp" in payload:
                 exp_timestamp = payload["exp"]
-                now_ts = datetime.now(timezone.utc).timestamp()
+                now_ts = timestamp()
                 remaining_ttl = int(exp_timestamp - now_ts)
                 await auth_redis.blacklist_access_token(jti, remaining_ttl)
 

@@ -17,6 +17,11 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def timestamp() -> float:
+    """获取当前时间戳（Unix timestamp，秒）"""
+    return now().timestamp()
+
+
 def to_cst(dt: datetime) -> datetime:
     """将 datetime 转换为北京时间
 
