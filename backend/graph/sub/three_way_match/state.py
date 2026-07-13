@@ -4,7 +4,6 @@ from typing import Dict, Any, List
 
 from backend.graph.state import SubGraphBaseState
 
-
 # 四维匹配引擎权重
 MATCH_WEIGHTS = {
     "quantity": 0.30,

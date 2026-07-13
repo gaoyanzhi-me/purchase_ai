@@ -1,8 +1,7 @@
 # backend/service/match_service.py
 
 import os
-from typing import Dict, Any, List, Optional
-from datetime import datetime
+from typing import Dict, Any, List
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession

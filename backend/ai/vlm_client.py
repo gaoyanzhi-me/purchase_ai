@@ -450,7 +450,6 @@ class VLMClient:
     def _parse_html_file(self, file_path: str, doc_type: str) -> Dict[str, Any]:
         """解析HTML格式的测试文件，提取结构化字段"""
         import re
-        from html.parser import HTMLParser
 
         with open(file_path, "r", encoding="utf-8") as f:
             html_content = f.read()

@@ -3,8 +3,8 @@
 import json
 from typing import Dict, Any, List
 
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
 from loguru import logger
 
 from backend.graph.sub.base_node import BaseNode

@@ -15,8 +15,8 @@ from backend.dto.requirement import (
     RequirementHistoryItem,
     RequirementHistoryResponse,
 )
-from backend.repository.session_repo import SessionRepo
 from backend.model.session import ChatSession
+from backend.repository.session_repo import SessionRepo
 
 router = APIRouter(prefix="/requirement", tags=["需求分析"])
 

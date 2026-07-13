@@ -3,6 +3,7 @@
 
 from backend.model.base import Base, TimestampMixin
 from backend.model.budget import Budget, BudgetTransaction
+from backend.model.chat_message import ChatMessage
 from backend.model.contract import Contract
 from backend.model.conversation_memory import ConversationMemory
 from backend.model.inventory import Stock, StockTransaction
@@ -13,7 +14,6 @@ from backend.model.permission import Permission, RolePermission
 from backend.model.purchase_order import PurchaseOrder, PurchaseOrderItem
 from backend.model.role import Role, UserRole
 from backend.model.session import ChatSession
-from backend.model.chat_message import ChatMessage
 from backend.model.supplier import (
     Supplier, SupplierQualification, SupplierQuotation,
     SupplierDeliveryRecord, SupplierQualityMetric,

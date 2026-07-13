@@ -6,10 +6,10 @@ from langgraph.graph import StateGraph, START, END
 from loguru import logger
 
 from backend.graph.checkpoint.checkpoint_config import create_redis_saver
-from backend.graph.sub.requirement.state import RequirementGraphState
 from backend.graph.sub.requirement.nodes.context_prepare import ContextPrepareNode
 from backend.graph.sub.requirement.nodes.reasoning import ReasoningNode
 from backend.graph.sub.requirement.nodes.result_format import ResultFormatNode
+from backend.graph.sub.requirement.state import RequirementGraphState
 
 
 def create_requirement_graph() -> StateGraph:

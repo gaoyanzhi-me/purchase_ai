@@ -5,7 +5,6 @@ from loguru import logger
 
 from backend.graph.state import MainGraphState
 
-
 FALLBACK_SYSTEM_PROMPT = """你是一个采购智能AI助手。你的职责是帮助用户进行：
 1. 需求分析 - 帮助用户梳理采购需求
 2. 供应商评估 - 评估和比较供应商

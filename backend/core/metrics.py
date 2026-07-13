@@ -9,7 +9,7 @@ Prometheus 指标定义
 - MCP 工具调用指标
 """
 
-from prometheus_client import Counter, Histogram, Gauge, CollectorRegistry, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
 # ── HTTP 请求指标 ────────────────────────────────────────────
 

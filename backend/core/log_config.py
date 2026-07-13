@@ -2,12 +2,16 @@
 
 import os
 import sys
+import warnings
 from datetime import datetime
 
 import structlog
 from loguru import logger
 
 from backend.settings import settings
+
+# 抑制第三方库的 SyntaxWarning（jieba 正则写法问题，不影响功能）
+warnings.filterwarnings("ignore", category=SyntaxWarning, module="jieba")
 
 
 def setup_logging():

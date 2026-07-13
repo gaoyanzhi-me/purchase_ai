@@ -1,14 +1,14 @@
 # backend/repository/user_repo.py
 
 from datetime import datetime
-from typing import Optional, List, Tuple
+from typing import Optional, List
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.model.user import User
-from backend.model.role import Role, UserRole
 from backend.model.permission import Permission, RolePermission
+from backend.model.role import Role, UserRole
+from backend.model.user import User
 from backend.repository.base import BaseRepository
 
 

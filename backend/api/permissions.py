@@ -6,8 +6,8 @@ from typing import List, Callable
 from fastapi import Depends
 
 from backend.api.deps import get_current_user
-from backend.core.exceptions import AuthException
 from backend.core.error_codes import ErrorCodes
+from backend.core.exceptions import AuthException
 
 
 def require_role(role_code: str) -> Callable:

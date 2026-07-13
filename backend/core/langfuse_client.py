@@ -23,8 +23,6 @@ Langfuse 客户端初始化
         ...
 """
 
-from typing import Optional
-
 from loguru import logger
 
 from backend.settings import settings

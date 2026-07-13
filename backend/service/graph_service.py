@@ -7,7 +7,6 @@ from typing import AsyncGenerator, Dict, Any
 from langchain_core.messages import HumanMessage
 from loguru import logger
 
-from backend.core.error_codes import ErrorCodes
 from backend.graph.manager.graph_manager import graph_manager
 from backend.graph.state import MainGraphState
 

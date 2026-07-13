@@ -1,8 +1,6 @@
 # backend/api/v1/chat_message.py
 """消息持久化 API"""
 
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, Query
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession

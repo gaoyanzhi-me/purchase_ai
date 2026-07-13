@@ -14,9 +14,9 @@ from backend.dto.session import (
     SessionListResponse,
 )
 from backend.model.session import ChatSession
-from backend.repository.session_repo import SessionRepo
 from backend.repository.chat_message_repo import ChatMessageRepo
 from backend.repository.conversation_memory_repo import ConversationMemoryRepo
+from backend.repository.session_repo import SessionRepo
 
 
 class SessionService:

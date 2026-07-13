@@ -4,7 +4,6 @@ from typing import Dict, Any, List
 
 from backend.graph.state import SubGraphBaseState
 
-
 # 六维度评估权重（设计文档对齐）
 EVALUATION_WEIGHTS = {
     "price_competitiveness": 0.25,

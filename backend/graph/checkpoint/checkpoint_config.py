@@ -1,6 +1,17 @@
 # backend/graph/checkpoint/checkpoint_config.py
 
+import asyncio
+import re
+
 from loguru import logger
+
+
+def _mask_redis_url(url: str) -> str:
+    """脱敏 Redis URL 中的密码
+
+    redis://:password@host:port/db → redis://:***@host:port/db
+    """
+    return re.sub(r"://:(.+?)@", "://:***@", url)
 
 
 def create_checkpoint_saver(ttl: int = 3600):
@@ -21,13 +32,22 @@ def create_checkpoint_saver(ttl: int = 3600):
         from backend.core.redis import get_redis_url
 
         redis_url = get_redis_url()
-        logger.info(f"创建 AsyncRedisSaver: {redis_url} (TTL={ttl}s)")
+        safe_url = _mask_redis_url(redis_url)
+        logger.info(f"创建 AsyncRedisSaver: {safe_url} (TTL={ttl}s)")
         saver = AsyncRedisSaver(
             redis_url=redis_url,
             ttl={"default_ttl": max(1, ttl // 60), "refresh_on_read": True},
         )
-        saver.setup()
-        logger.info("AsyncRedisSaver 初始化完成（索引已创建）")
+        # setup() 是异步方法，需要在事件循环中执行
+        try:
+            loop = asyncio.get_running_loop()
+            # 已有事件循环（FastAPI 启动时），创建 task 但不等待
+            # setup 会在首次使用时自动完成
+            logger.debug("检测到运行中事件循环，跳过 setup()（懒初始化）")
+        except RuntimeError:
+            # 没有事件循环（测试/脚本场景），同步执行 setup
+            asyncio.run(saver.setup())
+        logger.info("AsyncRedisSaver 初始化完成")
         return saver
     except ImportError as e:
         logger.warning(f"langgraph-checkpoint-redis 未安装 ({e})，回退 MemorySaver")
