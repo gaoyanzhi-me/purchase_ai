@@ -62,10 +62,12 @@ services:
   langfuse-db:
     image: postgres:15-alpine
     container_name: purchase-langfuse-db
+    env_file:
+      - ../.env
     environment:
-      - POSTGRES_USER=langfuse
-      - POSTGRES_PASSWORD=langfuse
-      - POSTGRES_DB=langfuse
+      - POSTGRES_USER=${LANGFUSE_DB_USER}
+      - POSTGRES_PASSWORD=${LANGFUSE_DB_PASSWORD}
+      - POSTGRES_DB=${LANGFUSE_DB_NAME}
     volumes:
       - langfuse_db_data:/var/lib/postgresql/data
     healthcheck:
@@ -82,7 +84,16 @@ services:
     ports:
       - "13705:3000"
     env_file:
-      - .env.langfuse
+      - ../.env
+    environment:
+      # 容器内变量名映射（.env 中加了 LANGFUSE_ 前缀避免命名污染）
+      DATABASE_URL: postgresql://${LANGFUSE_DB_USER}:${LANGFUSE_DB_PASSWORD}@langfuse-db:5432/${LANGFUSE_DB_NAME}
+      NEXTAUTH_URL: ${LANGFUSE_NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET}
+      SALT: ${LANGFUSE_SALT}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID}
+      LANGFUSE_INIT_PROJECT_SECRET: ${LANGFUSE_INIT_PROJECT_SECRET}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME}
     depends_on:
       langfuse-db:
         condition: service_healthy
